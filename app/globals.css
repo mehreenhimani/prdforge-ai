@@ -324,3 +324,14 @@ tbody tr:nth-child(even) { background: #faf6ec; }
 .domain-cta { margin-top: auto; padding-top: 6px; color: var(--ember) !important; font-weight: 800; font-size: 14px !important; }
 @media (max-width: 760px) { .domain-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .domain-card { transition: none; } .domain-card:hover { transform: none; } }
+
+/* ---------- Readability + trust (Claude review 26 Dec 2026) ---------- */
+td.response-cell, .result-section p, .reviewer-list li {
+  white-space: pre-line; overflow-wrap: anywhere; word-break: break-word;
+}
+td { overflow-wrap: anywhere; }
+.reviewer-list { margin: 4px 0 12px; padding-left: 20px; line-height: 1.6; color: #3a332a; }
+.reviewer-list li { margin: 3px 0; }
+.footer .privacy-note { max-width: 760px; margin: 10px auto 0; display: block; }
+.footer a { color: var(--ember); font-weight: 700; }
+.result { scroll-margin-top: 16px; }

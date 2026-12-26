@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const ESSENTIALS = [
   { name: "User problems", phase: "Discover", text: "Whose pain, how often, and what it costs today." },
@@ -10,8 +10,7 @@ const ESSENTIALS = [
   { name: "Rollout strategy", phase: "Deploy", text: "Beta, feedback loops, launch and pricing path." },
 ];
 const SKILLS = ["Product Discovery", "PRD Writing", "AI Strategy"];
-const CAPABILITIES = ["Product strategy", "Vision & narrative", "Customer insight", "Leading / lagging metrics", "Roadmap & OKRs", "Product spec", "Design alignment"];
-const FLOW = ["Discover", "Design", "Develop", "Deploy", "Reviewer score"];
+const CAPABILITIES = ["Business case", "Product strategy", "Vision & narrative", "Customer insight", "Leading / lagging metrics", "Roadmap & OKRs", "Product spec", "Design alignment"];
 const AGENTS = [
   { name: "Discover", role: "Finds the real problem", icon: "compass" },
   { name: "Design", role: "Shapes the solution", icon: "pen" },
@@ -84,7 +83,7 @@ function toMarkdown(r) {
     md += `## Six essentials\n${ESSENTIALS.map((e) => `- [x] ${e.name}`).join("\n")}\n\n`;
     for (const p of r.phases) {
       md += `## ${p.phase.toUpperCase()}\n\n| Theme | Topic | Key Question | Your Response |\n|---|---|---|---|\n`;
-      for (const row of p.rows) md += `| ${row.theme} | ${row.topic} | ${row.question} | ${String(row.response).replaceAll("|", "/")} |\n`;
+      for (const row of p.rows) md += `| ${row.theme} | ${row.topic} | ${row.question} | ${String(row.response).replaceAll("|", "/").replaceAll("\n", "<br>")} |\n`;
       md += "\n";
     }
   }
@@ -92,14 +91,16 @@ function toMarkdown(r) {
   if (r.reviewer) md += `## Reviewer score: ${r.reviewer.score}/100\n\nStrengths: ${(r.reviewer.strengths || []).join("; ")}\n\nGaps: ${(r.reviewer.gaps || []).join("; ")}\n`;
   return md;
 }
+function escapeHtml(x) { return String(x ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"); }
+function cellHtml(x) { return escapeHtml(x).replaceAll("\n", "<br>"); }
 function toTableHtml(r) {
   let h = `<html><head><meta charset="utf-8"></head><body><h1>${r.title || "PRD"}</h1>`;
   if (r.phases) for (const p of r.phases) {
     h += `<h2>${p.phase}</h2><table border="1" cellspacing="0" cellpadding="6"><tr><th>Theme</th><th>Topic</th><th>Key Question</th><th>Your Response</th></tr>`;
-    for (const row of p.rows) h += `<tr><td>${row.theme}</td><td>${row.topic}</td><td>${row.question}</td><td>${row.response}</td></tr>`;
+    for (const row of p.rows) h += `<tr><td>${cellHtml(row.theme)}</td><td>${cellHtml(row.topic)}</td><td>${cellHtml(row.question)}</td><td>${cellHtml(row.response)}</td></tr>`;
     h += "</table>";
   }
-  if (r.sections) for (const s of r.sections) h += `<h2>${s.heading}</h2><p>${s.body}</p>`;
+  if (r.sections) for (const s of r.sections) h += `<h2>${escapeHtml(s.heading)}</h2><p>${cellHtml(s.body)}</p>`;
   if (r.reviewer) h += `<h2>Reviewer score: ${r.reviewer.score}/100</h2>`;
   return h + "</body></html>";
 }
@@ -121,7 +122,24 @@ export default function Home() {
   const [usage, setUsage] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState(-1);
+  const [elapsed, setElapsed] = useState(0);
+  const resultRef = useRef(null);
+  // Honest stage estimate from elapsed time (server runs Discovery ->
+  // Writer -> Reviewer -> possible revision; exact stage is not streamed).
+  const stage = !busy ? null
+    : elapsed < 8 ? { label: "Discovery agent reading your idea and notes", agent: 0 }
+    : elapsed < 45 ? { label: "Writer agent drafting your PRD", agent: 2 }
+    : elapsed < 70 ? { label: "Reviewer agent scoring the draft", agent: 4 }
+    : { label: "Quality loop: revising against Reviewer gaps and re-scoring", agent: 4 };
+  useEffect(() => {
+    if (!busy) return;
+    const t0 = Date.now(); setElapsed(0);
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [busy]);
+  useEffect(() => {
+    if (result) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [result]);
 
   useEffect(() => { fetch("/api/usage").then((r) => r.json()).then((d) => setUsage(d.usage)).catch(() => {}); }, []);
 
@@ -132,7 +150,6 @@ export default function Home() {
 
   async function generate() {
     setBusy(true); setError(""); setResult(null);
-    for (let i = 0; i < FLOW.length; i++) { setStep(i); await new Promise((r) => setTimeout(r, 350)); }
     try {
       const res = await fetch("/api/generate", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -142,7 +159,7 @@ export default function Home() {
       if (!res.ok) { setError(data.message || data.error || "Something went wrong."); if (data.usage) setUsage(data.usage); }
       else { setResult(data.result); setUsage(data.usage); }
     } catch { setError("Network error. Please try again."); }
-    setBusy(false); setStep(-1);
+    setBusy(false);
   }
 
   return (
@@ -161,7 +178,7 @@ export default function Home() {
 
         <ol className="pipeline" aria-label="Agent pipeline">
           {AGENTS.map((a, i) => (
-            <li key={a.name} className={busy && step === i ? "agent active" : "agent"}>
+            <li key={a.name} className={busy && stage?.agent === i ? "agent active" : "agent"}>
               <span className="agent-icon"><Icon name={a.icon} /></span>
               <span className="agent-name">{a.name}</span>
               <span className="agent-role">{a.role}</span>
@@ -232,12 +249,13 @@ export default function Home() {
 
           <div className="form-actions">
             <button type="button" className="cta cta-large" onClick={generate} disabled={busy} aria-live="polite">
-              {busy ? <><span className="ember" aria-hidden="true" /> Running {FLOW[Math.max(0, step)]}…</> : <><Icon name="flame" size={18} /> Generate PRD</>}
+              {busy ? <><span className="ember" aria-hidden="true" /> {stage.label}… {elapsed}s</> : <><Icon name="flame" size={18} /> Generate PRD</>}
             </button>
             {usage && <p className="form-usage">{usage.remaining} of {usage.limit} free PRDs left</p>}
           </div>
+          {busy && <p className="fineprint" aria-live="polite">Usually 75–150 seconds with the quality loop. Please keep this tab open — your PRD will appear below and scroll into view.</p>}
           {error && <p className="err" role="alert">{error}</p>}
-          <p className="fineprint">Quality loop: if the Reviewer scores a draft below 90, the Writer revises it once against every gap and the Reviewer re-scores. AI output can still hallucinate — verify metrics, market claims and legal points before use. Free beta: 3 PRDs. Paid plans coming soon (€5 per PRD / €15 per month).</p>
+          <p className="fineprint">Quality loop: if the Reviewer scores a draft below 90, the Writer revises it once against every gap and the Reviewer re-scores. AI output can still hallucinate — verify metrics, market claims and legal points before use. Freemium beta: 3 free PRDs, no card. Premium coming soon at €3 per PRD or €9 per month.</p>
         </section>
 
         <div className="examples" aria-label="Example ideas">
@@ -252,7 +270,7 @@ export default function Home() {
       </div>
 
       {result && (
-        <section className="result" aria-labelledby="result-title">
+        <section className="result" ref={resultRef} aria-labelledby="result-title">
           <p className="kicker dark">Your forged PRD</p>
           <h2 id="result-title">{result.title}</h2>
           {result.demo && <p className="result-note">Demo mode: sample content, no AI cost. Add an Anthropic (Claude) API key to generate real content.</p>}
@@ -268,7 +286,7 @@ export default function Home() {
               <div className="phase">{p.phase.toUpperCase()}</div>
               <div className="table-wrap">
                 <table><thead><tr><th>Theme</th><th>Topic</th><th>Key Question</th><th>Your Response</th></tr></thead>
-                <tbody>{p.rows.map((r, i) => <tr key={i}><td>{r.theme}</td><td>{r.topic}</td><td>{r.question}</td><td>{r.response}</td></tr>)}</tbody></table>
+                <tbody>{p.rows.map((r, i) => <tr key={i}><td>{r.theme}</td><td>{r.topic}</td><td>{r.question}</td><td className="response-cell">{r.response}</td></tr>)}</tbody></table>
               </div>
             </div>
           ))}
@@ -277,8 +295,10 @@ export default function Home() {
             <div className="reviewer">
               <p className="reviewer-score"><span>{result.reviewer.score}</span><small>/100<br />Reviewer score</small></p>
               <div>
-                <p><strong>Strengths:</strong> {(result.reviewer.strengths || []).join("; ")}</p>
-                <p><strong>Gaps:</strong> {(result.reviewer.gaps || []).join("; ")}</p>
+                <p><strong>Strengths</strong></p>
+                <ul className="reviewer-list">{(result.reviewer.strengths || []).map((x, i) => <li key={i}>{x}</li>)}</ul>
+                <p><strong>Gaps to fix</strong></p>
+                <ul className="reviewer-list">{(result.reviewer.gaps || []).map((x, i) => <li key={i}>{x}</li>)}</ul>
               </div>
             </div>
           )}
@@ -452,7 +472,7 @@ export default function Home() {
         <div className="final-cta">
           <div>
             <h3>Forge your first AI PRD</h3>
-            <p>Free beta — 3 PRDs, no card required. AI output can hallucinate; verify before you build.</p>
+            <p>Freemium beta — 3 free PRDs, no card required. Premium coming soon: €3 per PRD or €9/month. AI output can hallucinate; verify before you build.</p>
           </div>
           <button type="button" className="cta cta-large" onClick={() => document.getElementById("forge-form")?.scrollIntoView({ behavior: "smooth", block: "center" })}>
             <Icon name="flame" size={18} /> Generate my PRD
@@ -462,7 +482,8 @@ export default function Home() {
 
       <footer className="footer">
         <p><Icon name="flame" size={14} /> PRDForge AI — Discover → Design → Develop → Deploy → Reviewer score.</p>
-        <p>Free beta. AI output can hallucinate; verify before you build.</p>
+        <p>Freemium beta · 3 free PRDs · Premium coming soon (€3 per PRD or €9/month). AI output can hallucinate; verify before you build.</p>
+        <p className="privacy-note"><strong>Privacy, in plain English:</strong> this is a beta by Mehreen Himani. Your idea and notes are sent to the Anthropic (Claude) API only to generate your PRD. We do not sell your data. Please do not paste secrets, passwords or personal data. A cookie counts your 3 free PRDs. Questions: <a href="https://github.com/mehreenhimani" target="_blank" rel="noreferrer">github.com/mehreenhimani</a></p>
       </footer>
     </main>
   );
