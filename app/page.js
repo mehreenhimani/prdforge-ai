@@ -123,14 +123,16 @@ export default function Home() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  // Real stage reported by the server over SSE as each agent actually
+  // runs — never a timer guess. "Revising" is only shown when the
+  // server confirms a revision started (with the draft score).
+  const [serverStage, setServerStage] = useState(null);
   const resultRef = useRef(null);
-  // Honest stage estimate from elapsed time (server runs Discovery ->
-  // Writer -> Reviewer -> possible revision; exact stage is not streamed).
+  const AGENT_FOR_STAGE = { discovery: 0, writer: 2, reviewer: 4, "writer-revision": 2, "writer-revision-2": 2, "reviewer-final": 4, "reviewer-final-2": 4, done: 4 };
   const stage = !busy ? null
-    : elapsed < 8 ? { label: "Discovery agent reading your idea and notes", agent: 0 }
-    : elapsed < 45 ? { label: "Writer agent drafting your PRD", agent: 2 }
-    : elapsed < 70 ? { label: "Reviewer agent scoring the draft", agent: 4 }
-    : { label: "Quality loop: revising against Reviewer gaps and re-scoring", agent: 4 };
+    : serverStage
+      ? { label: serverStage.label, agent: AGENT_FOR_STAGE[serverStage.stage] ?? 0 }
+      : { label: "Starting the forge — waiting for the first agent", agent: 0 };
   useEffect(() => {
     if (!busy) return;
     const t0 = Date.now(); setElapsed(0);
@@ -149,17 +151,60 @@ export default function Home() {
   }
 
   async function generate() {
-    setBusy(true); setError(""); setResult(null);
+    setBusy(true); setError(""); setResult(null); setServerStage(null);
     try {
       const res = await fetch("/api/generate", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, idea, audience, industry, notes }),
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify({ mode, idea, audience, industry, notes, stream: true }),
       });
-      const data = await res.json();
-      if (!res.ok) { setError(data.message || data.error || "Something went wrong."); if (data.usage) setUsage(data.usage); }
-      else { setResult(data.result); setUsage(data.usage); }
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok || !contentType.includes("text/event-stream") || !res.body) {
+        // Non-streamed response (limit/cap/validation errors are JSON).
+        const data = await res.json().catch(() => ({}));
+        setError(data.message || data.error || "Something went wrong.");
+        if (data.usage) setUsage(data.usage);
+      } else {
+        // Consume real server stage events (SSE), then the final result.
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let settled = false;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let split;
+          while ((split = buffer.indexOf("\n\n")) >= 0) {
+            const block = buffer.slice(0, split);
+            buffer = buffer.slice(split + 2);
+            const event = (block.match(/^event: (.+)$/m) || [])[1];
+            const dataLine = (block.match(/^data: (.+)$/m) || [])[1];
+            if (!event || !dataLine) continue;
+            const data = JSON.parse(dataLine);
+            if (event === "stage") setServerStage(data);
+            else if (event === "result") {
+              settled = true;
+              setResult(data.result);
+              setUsage(data.usage);
+              // Set the httpOnly usage cookie (quota counts success only).
+              if (data.completionToken) {
+                fetch("/api/usage/confirm", {
+                  method: "POST", headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ token: data.completionToken }),
+                }).then((r) => r.json()).then((d) => { if (d.usage) setUsage(d.usage); }).catch(() => {});
+              }
+            } else if (event === "error") {
+              settled = true;
+              setError(data.message || data.error || "Something went wrong.");
+              if (data.usage) setUsage(data.usage);
+            }
+          }
+        }
+        if (!settled) setError("Connection closed before your PRD finished. Your free PRD was not used — please try again.");
+      }
     } catch { setError("Network error. Please try again."); }
-    setBusy(false);
+    setBusy(false); setServerStage(null);
   }
 
   return (
@@ -253,7 +298,7 @@ export default function Home() {
             </button>
             {usage && <p className="form-usage">{usage.remaining} of {usage.limit} free PRDs left</p>}
           </div>
-          {busy && <p className="fineprint" aria-live="polite">Usually 75–150 seconds with the quality loop. Please keep this tab open — your PRD will appear below and scroll into view.</p>}
+          {busy && <p className="fineprint" aria-live="polite">Usually 75–150 seconds with the quality loop. The stage above is reported live by the server as each agent runs. Please keep this tab open — your PRD will appear below and scroll into view.</p>}
           {error && <p className="err" role="alert">{error}</p>}
           <p className="fineprint">Quality loop: if the Reviewer scores a draft below 90, the Writer revises it once against every gap and the Reviewer re-scores. AI output can still hallucinate — verify metrics, market claims and legal points before use. Freemium beta: 3 free PRDs, no card. Premium coming soon at €3 per PRD or €9 per month.</p>
         </section>
@@ -286,7 +331,7 @@ export default function Home() {
               <div className="phase">{p.phase.toUpperCase()}</div>
               <div className="table-wrap">
                 <table><thead><tr><th>Theme</th><th>Topic</th><th>Key Question</th><th>Your Response</th></tr></thead>
-                <tbody>{p.rows.map((r, i) => <tr key={i}><td>{r.theme}</td><td>{r.topic}</td><td>{r.question}</td><td className="response-cell">{r.response}</td></tr>)}</tbody></table>
+                <tbody>{p.rows.map((r, i) => <tr key={i}><td data-label="Theme">{r.theme}</td><td data-label="Topic">{r.topic}</td><td data-label="Key Question">{r.question}</td><td data-label="Your Response" className="response-cell">{r.response}</td></tr>)}</tbody></table>
               </div>
             </div>
           ))}
@@ -483,7 +528,7 @@ export default function Home() {
       <footer className="footer">
         <p><Icon name="flame" size={14} /> PRDForge AI — Discover → Design → Develop → Deploy → Reviewer score.</p>
         <p>Freemium beta · 3 free PRDs · Premium coming soon (€3 per PRD or €9/month). AI output can hallucinate; verify before you build.</p>
-        <p className="privacy-note"><strong>Privacy, in plain English:</strong> this is a beta by Mehreen Himani. Your idea and notes are sent to the Anthropic (Claude) API only to generate your PRD. We do not sell your data. Please do not paste secrets, passwords or personal data. A cookie counts your 3 free PRDs. Questions: <a href="https://github.com/mehreenhimani" target="_blank" rel="noreferrer">github.com/mehreenhimani</a></p>
+        <p className="privacy-note"><strong>Privacy, in plain English:</strong> this is a beta by Mehreen Himani. Your idea and notes are sent to the Anthropic (Claude) API only to generate your PRD, under Anthropic's API terms. This app does not save your idea, notes or generated PRD in a database, files or browser storage after the response — download your PRD to keep it. Server logs record only stage, tokens, latency and estimated cost, never your content. We do not sell your data. Please do not paste secrets, passwords or personal data. One cookie (kept up to 1 year) counts your 3 free PRDs; deleting it resets the count. Questions: <a href="https://github.com/mehreenhimani" target="_blank" rel="noreferrer">github.com/mehreenhimani</a>. Before any charging in Germany, a full Impressum, privacy notice and consumer terms will be checked and published — this beta note is not a substitute.</p>
       </footer>
     </main>
   );

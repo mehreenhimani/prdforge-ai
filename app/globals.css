@@ -335,3 +335,37 @@ td { overflow-wrap: anywhere; }
 .footer .privacy-note { max-width: 760px; margin: 10px auto 0; display: block; }
 .footer a { color: var(--ember); font-weight: 700; }
 .result { scroll-margin-top: 16px; }
+
+/* ---------- Mobile PRD cards (Claude retest 26 Dec 2026) ----------
+   Desktop keeps the 4-column table. On phones each 4D row becomes a
+   full-width labelled card — no ~94px main column, no split words. */
+@media (max-width: 700px) {
+  .result { padding: 20px 14px; }
+  .phase-block .table-wrap { overflow: visible; border: 0; border-radius: 0; background: transparent; }
+  .phase-block table, .phase-block tbody, .phase-block tr, .phase-block td { display: block; width: 100%; }
+  .phase-block table { background: transparent; font-size: 15px; }
+  .phase-block thead { display: none; } /* labels move into each card */
+  .phase-block tbody tr {
+    background: #fff; border: 1px solid #e3dac8; border-radius: 14px;
+    padding: 6px 16px 12px; margin: 0 0 14px;
+    box-shadow: 0 6px 18px rgba(23, 20, 16, .07);
+  }
+  .phase-block tbody tr:nth-child(even) { background: #fff; }
+  .phase-block td {
+    border-bottom: 1px solid #f0e8d8; padding: 10px 0;
+    hyphens: none; word-break: normal; overflow-wrap: break-word;
+  }
+  .phase-block td:last-child { border-bottom: 0; }
+  .phase-block td::before {
+    content: attr(data-label); display: block; margin-bottom: 4px;
+    font-size: 11px; font-weight: 800; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--ember);
+  }
+  .phase-block td.response-cell {
+    white-space: pre-line; hyphens: none; word-break: normal;
+    overflow-wrap: break-word; line-height: 1.65;
+  }
+  .result-section p, .reviewer-list li {
+    hyphens: none; word-break: normal; overflow-wrap: break-word;
+  }
+}
