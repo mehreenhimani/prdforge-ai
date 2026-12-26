@@ -77,8 +77,24 @@ function Icon({ name, size = 20 }) {
   );
 }
 
+function summaryMarkdown(r) {
+  const s = r.summary;
+  if (!s) return "";
+  let md = `## Executive summary\n\n- **Problem:** ${s.problem || ""}\n- **Solution:** ${s.solution || ""}\n- **Primary metric + baseline:** ${s.primaryMetric || ""}\n- **Timeline:** ${s.timeline || ""}\n- **Top risks:** ${(s.topRisks || []).join("; ")}\n- **Decision needed:** ${s.decisionNeeded || ""}\n\n`;
+  return md;
+}
+function openIssuesOf(r) {
+  if (Array.isArray(r.openIssues)) return r.openIssues;
+  // Older results: derive from reviewer gaps when a revision was attempted.
+  return r.meta?.revision?.attempted ? (r.reviewer?.gaps || []) : [];
+}
 function toMarkdown(r) {
   let md = `# ${r.title || "PRD"}\n\n`;
+  const issues = openIssuesOf(r);
+  if (issues.length) {
+    md += `> **⚠ This PRD has ${issues.length} open issue${issues.length === 1 ? "" : "s"}** — the Reviewer gaps below were not fully fixed. Read them before building.\n>\n${issues.map((g) => `> - ${g}`).join("\n")}\n\n`;
+  }
+  md += summaryMarkdown(r);
   if (r.phases) {
     md += `## Six essentials\n${ESSENTIALS.map((e) => `- [x] ${e.name}`).join("\n")}\n\n`;
     for (const p of r.phases) {
@@ -94,7 +110,15 @@ function toMarkdown(r) {
 function escapeHtml(x) { return String(x ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"); }
 function cellHtml(x) { return escapeHtml(x).replaceAll("\n", "<br>"); }
 function toTableHtml(r) {
-  let h = `<html><head><meta charset="utf-8"></head><body><h1>${r.title || "PRD"}</h1>`;
+  let h = `<html><head><meta charset="utf-8"></head><body><h1>${escapeHtml(r.title || "PRD")}</h1>`;
+  const issues = openIssuesOf(r);
+  if (issues.length) {
+    h += `<div style="border:2px solid #b91c1c;background:#fef2f2;padding:12px 16px"><strong>⚠ This PRD has ${issues.length} open issue${issues.length === 1 ? "" : "s"}</strong><ul>${issues.map((g) => `<li>${escapeHtml(g)}</li>`).join("")}</ul></div>`;
+  }
+  if (r.summary) {
+    const s = r.summary;
+    h += `<h2>Executive summary</h2><ul><li><strong>Problem:</strong> ${cellHtml(s.problem)}</li><li><strong>Solution:</strong> ${cellHtml(s.solution)}</li><li><strong>Primary metric + baseline:</strong> ${cellHtml(s.primaryMetric)}</li><li><strong>Timeline:</strong> ${cellHtml(s.timeline)}</li><li><strong>Top risks:</strong> ${cellHtml((s.topRisks || []).join("; "))}</li><li><strong>Decision needed:</strong> ${cellHtml(s.decisionNeeded)}</li></ul>`;
+  }
   if (r.phases) for (const p of r.phases) {
     h += `<h2>${p.phase}</h2><table border="1" cellspacing="0" cellpadding="6"><tr><th>Theme</th><th>Topic</th><th>Key Question</th><th>Your Response</th></tr>`;
     for (const row of p.rows) h += `<tr><td>${cellHtml(row.theme)}</td><td>${cellHtml(row.topic)}</td><td>${cellHtml(row.question)}</td><td>${cellHtml(row.response)}</td></tr>`;
@@ -128,7 +152,7 @@ export default function Home() {
   // server confirms a revision started (with the draft score).
   const [serverStage, setServerStage] = useState(null);
   const resultRef = useRef(null);
-  const AGENT_FOR_STAGE = { discovery: 0, writer: 2, reviewer: 4, "writer-revision": 2, "writer-revision-2": 2, "reviewer-final": 4, "reviewer-final-2": 4, done: 4 };
+  const AGENT_FOR_STAGE = { discovery: 0, writer: 2, reviewer: 4, "writer-patch": 2, "writer-patch-2": 2, "writer-revision": 2, "writer-revision-2": 2, "reviewer-final": 4, "reviewer-final-2": 4, done: 4 };
   const stage = !busy ? null
     : serverStage
       ? { label: serverStage.label, agent: AGENT_FOR_STAGE[serverStage.stage] ?? 0 }
@@ -300,7 +324,7 @@ export default function Home() {
           </div>
           {busy && <p className="fineprint" aria-live="polite">Usually 75–150 seconds with the quality loop. The stage above is reported live by the server as each agent runs. Please keep this tab open — your PRD will appear below and scroll into view.</p>}
           {error && <p className="err" role="alert">{error}</p>}
-          <p className="fineprint">Quality loop: if the Reviewer scores a draft below 90, the Writer revises it once against every gap and the Reviewer re-scores. AI output can still hallucinate — verify metrics, market claims and legal points before use. Freemium beta: 3 free PRDs, no card. Premium coming soon at €3 per PRD or €9 per month.</p>
+          <p className="fineprint">Quality loop: if the Reviewer scores a draft below 90, a targeted patch revision rewrites only the flagged rows and the Reviewer re-scores; any gaps that remain are shown as open issues at the top of your PRD. AI output can still hallucinate — verify metrics, market claims and legal points before use. Freemium beta: 3 free PRDs, no card. Premium coming soon at €3 per PRD or €9 per month (fair-use limit: 30 PRDs/month on the monthly plan).</p>
         </section>
 
         <div className="examples" aria-label="Example ideas">
@@ -319,8 +343,30 @@ export default function Home() {
           <p className="kicker dark">Your forged PRD</p>
           <h2 id="result-title">{result.title}</h2>
           {result.demo && <p className="result-note">Demo mode: sample content, no AI cost. Add an Anthropic (Claude) API key to generate real content.</p>}
-          {result.meta && !result.demo && <p className="result-note">Hybrid routing: {result.meta.routing.map((r) => `${r.stage} (${r.tier}: ${r.model})`).join(" → ")} · {result.meta.usage.totalTokens.toLocaleString()} tokens · est. ${result.meta.usage.estimatedCostUsd.toFixed(4)}{result.meta.revision?.succeeded ? ` · Auto-revised${result.meta.revision.attempts > 1 ? ` ${result.meta.revision.attempts} times` : " once"}: ${result.meta.revision.initialScore} → ${result.meta.revision.finalScore}/100${result.meta.revision.rescoreFailed ? " (re-score unavailable, previous score shown)" : ""}` : result.meta.revision?.attempted ? " · Revision attempted, original draft kept" : ""}</p>}
-          {result.meta?.revision?.succeeded && result.demo && <p className="result-note">Demo simulates the quality loop: draft {result.meta.revision.initialScore}/100 → auto-revision → {result.meta.revision.finalScore}/100.</p>}
+          {result.meta && !result.demo && <p className="result-note">Hybrid routing: {result.meta.routing.map((r) => `${r.stage} (${r.tier}: ${r.model})`).join(" → ")} · {result.meta.usage.totalTokens.toLocaleString()} tokens · est. ${result.meta.usage.estimatedCostUsd.toFixed(4)}{result.meta.revision?.succeeded ? ` · ${result.meta.revision.method === "patch" ? "Patch-revised" : "Auto-revised"}${result.meta.revision.attempts > 1 ? ` ${result.meta.revision.attempts} times` : " once"}${result.meta.revision.patchesApplied ? ` (${result.meta.revision.patchesApplied} row${result.meta.revision.patchesApplied === 1 ? "" : "s"} patched)` : ""}: ${result.meta.revision.initialScore} → ${result.meta.revision.finalScore}/100${result.meta.revision.rescoreFailed ? " (re-score unavailable, previous score shown)" : ""}` : result.meta.revision?.attempted ? " · Revision attempted but not kept — see open issues below" : ""}</p>}
+          {result.meta?.revision?.succeeded && result.demo && <p className="result-note">Demo simulates the quality loop: draft {result.meta.revision.initialScore}/100 → targeted patch revision → {result.meta.revision.finalScore}/100.</p>}
+          {openIssuesOf(result).length > 0 && (
+            <div className="open-issues" role="alert">
+              <h3>⚠ This PRD has {openIssuesOf(result).length} open issue{openIssuesOf(result).length === 1 ? "" : "s"}</h3>
+              <p>{result.meta?.revision?.attempted && !result.meta?.revision?.succeeded
+                ? "The automatic revision could not fix these Reviewer gaps, so the best draft is shown unchanged. Fix them before building — or add evidence and regenerate."
+                : "These Reviewer gaps still remain in the PRD below. Fix them before building — or add evidence and regenerate."}</p>
+              <ol>{openIssuesOf(result).map((g, i) => <li key={i}>{g}</li>)}</ol>
+            </div>
+          )}
+          {result.summary && (
+            <div className="exec-summary" aria-label="Executive summary">
+              <h3>Executive summary</h3>
+              <div className="exec-grid">
+                <div><h4>Problem</h4><p>{result.summary.problem}</p></div>
+                <div><h4>Solution</h4><p>{result.summary.solution}</p></div>
+                <div><h4>Primary metric + baseline</h4><p>{result.summary.primaryMetric}</p></div>
+                <div><h4>Timeline</h4><p>{result.summary.timeline}</p></div>
+                <div><h4>Top risks</h4><ul>{(result.summary.topRisks || []).map((x, i) => <li key={i}>{x}</li>)}</ul></div>
+                <div><h4>Decision needed</h4><p>{result.summary.decisionNeeded}</p></div>
+              </div>
+            </div>
+          )}
           <div className="download-row">
             <button type="button" className="download-pill" onClick={() => download("prdforge-prd.md", toMarkdown(result), "text/markdown")}><Icon name="download" size={15} /> Markdown</button>
             <button type="button" className="download-pill" onClick={() => download("prdforge-prd.doc", toTableHtml(result), "application/msword")}><Icon name="download" size={15} /> Word</button>
@@ -409,7 +455,7 @@ export default function Home() {
             <span className="arch-icon"><Icon name="shield" size={22} /></span>
             <h3>Reviewer agent</h3>
             <p className="arch-model">Claude Sonnet · strong</p>
-            <p>Scores the PRD out of 100 against a strict rubric. <strong>Below 90, the Writer auto-revises</strong> against every gap and the Reviewer re-scores.</p>
+            <p>Scores the PRD out of 100 against a strict rubric. <strong>Below 90, a targeted patch revision</strong> rewrites only the flagged rows and the Reviewer re-scores.</p>
             <span className="arch-arrow" aria-hidden="true">→</span>
           </li>
           <li className="arch-node arch-output">
@@ -423,7 +469,7 @@ export default function Home() {
 
         <p className="arch-loop">
           <span className="arch-loop-arrow" aria-hidden="true">↩</span>
-          <span><strong>Quality loop:</strong> draft below 90/100 is auto-revised once against every Reviewer gap, then re-scored — before you ever see it. Remaining gaps go back to you to add evidence and regenerate.</span>
+          <span><strong>Quality loop:</strong> draft below 90/100 gets a targeted patch revision of the flagged rows, then is re-scored — before you ever see it. Any gaps that remain are listed as open issues at the top of the PRD, never hidden.</span>
         </p>
 
         <ul className="arch-guardrails" aria-label="Guardrails">
@@ -489,7 +535,7 @@ export default function Home() {
         <div className="domain-examples">
           <p className="kicker dark">Try your domain</p>
           <h3>Click an example — we fill the form for you</h3>
-          <p className="domain-intro">These are example <strong>inputs</strong> from domains we quality-tested, not pre-written outputs. Click one, check the filled form, press Generate — your PRD is forged live, with the auto-revision quality loop.</p>
+          <p className="domain-intro">These are example <strong>inputs</strong> from domains we quality-tested, not pre-written outputs. Click one, check the filled form, press Generate — your PRD is forged live, with the targeted patch-revision quality loop.</p>
           <div className="domain-grid">
             {DOMAIN_EXAMPLES.map((ex) => (
               <button key={ex.domain} type="button" className="domain-card" onClick={() => applyExample(ex)} aria-label={`Fill the generator with the ${ex.domain} example: ${ex.idea}`}>
@@ -510,14 +556,14 @@ export default function Home() {
         <ol className="workflow-steps">
           <li><strong>Paste your notes</strong><span>Discovery calls, customer notes or a rough idea — evidence stays separate from assumptions.</span></li>
           <li><strong>Agents draft the AI PRD</strong><span>Discover, Design, Develop and Deploy run in sequence, covering the six essentials.</span></li>
-          <li><strong>Reviewer flags, Writer revises</strong><span>Below 90/100 the draft is auto-revised against every gap and re-scored before you see it.</span></li>
+          <li><strong>Reviewer flags, Writer revises</strong><span>Below 90/100 the flagged rows are patch-revised and re-scored before you see it; remaining gaps show as open issues.</span></li>
           <li><strong>Download and share</strong><span>Word for stakeholders, Excel for planning, Markdown for your docs.</span></li>
           <li><strong>Iterate with feedback</strong><span>Bring comments back, regenerate, and watch the reviewer score move.</span></li>
         </ol>
         <div className="final-cta">
           <div>
             <h3>Forge your first AI PRD</h3>
-            <p>Freemium beta — 3 free PRDs, no card required. Premium coming soon: €3 per PRD or €9/month. AI output can hallucinate; verify before you build.</p>
+            <p>Freemium beta — 3 free PRDs, no card required. Premium coming soon: €3 per PRD or €9/month (fair-use limit: 30 PRDs/month). AI output can hallucinate; verify before you build.</p>
           </div>
           <button type="button" className="cta cta-large" onClick={() => document.getElementById("forge-form")?.scrollIntoView({ behavior: "smooth", block: "center" })}>
             <Icon name="flame" size={18} /> Generate my PRD
@@ -527,7 +573,7 @@ export default function Home() {
 
       <footer className="footer">
         <p><Icon name="flame" size={14} /> PRDForge AI — Discover → Design → Develop → Deploy → Reviewer score.</p>
-        <p>Freemium beta · 3 free PRDs · Premium coming soon (€3 per PRD or €9/month). AI output can hallucinate; verify before you build.</p>
+        <p>Freemium beta · 3 free PRDs · Premium coming soon (€3 per PRD or €9/month, fair-use limit 30 PRDs/month). AI output can hallucinate; verify before you build.</p>
         <p className="privacy-note"><strong>Privacy, in plain English:</strong> this is a beta by Mehreen Himani. Your idea and notes are sent to the Anthropic (Claude) API only to generate your PRD, under Anthropic's API terms. This app does not save your idea, notes or generated PRD in a database, files or browser storage after the response — download your PRD to keep it. Server logs record only stage, tokens, latency and estimated cost, never your content. We do not sell your data. Please do not paste secrets, passwords or personal data. One cookie (kept up to 1 year) counts your 3 free PRDs; deleting it resets the count. Questions: <a href="https://github.com/mehreenhimani" target="_blank" rel="noreferrer">github.com/mehreenhimani</a>. Before any charging in Germany, a full Impressum, privacy notice and consumer terms will be checked and published — this beta note is not a substitute.</p>
       </footer>
     </main>
