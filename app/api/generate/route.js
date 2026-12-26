@@ -1,24 +1,20 @@
 import { cookies } from "next/headers";
-import { randomUUID } from "crypto";
 import { generatePrd } from "../../../lib/ai";
-import { getUsage, incrementUsage } from "../../../lib/limit";
+import { USAGE_COOKIE, parseUsageCookie, usageFromUsed, usageCookieHeader } from "../../../lib/limit";
 
 // Quality loop (draft + review + up to 2 revisions) can take minutes.
 export const maxDuration = 300;
 
 export async function POST(req) {
   const jar = await cookies();
-  let uid = jar.get("prdforge_uid")?.value;
-  const isNew = !uid;
-  if (isNew) uid = randomUUID();
-
-  const usage = getUsage(uid);
+  const used = parseUsageCookie(jar.get(USAGE_COOKIE)?.value);
+  const usage = usageFromUsed(used);
   if (usage.remaining <= 0) {
     return Response.json(
       {
         error: "Free beta limit reached",
         message:
-          "You have used your free PRDs. Paid plans are coming soon (€5 per PRD / €15 per month).",
+          "You have used your 3 free PRDs. PRDForge is freemium — premium is coming soon at €3 per PRD or €9 per month.",
         usage,
       },
       { status: 402 }
@@ -28,7 +24,7 @@ export async function POST(req) {
   const input = await req.json().catch(() => ({}));
   if (!input.idea?.trim() && !input.notes?.trim()) {
     return Response.json(
-      { error: "Please enter a product idea or paste notes." },
+      { error: "Please enter a product idea or paste notes.", usage },
       { status: 400 }
     );
   }
@@ -41,14 +37,11 @@ export async function POST(req) {
       industry: input.industry || "",
       notes: input.notes || "",
     });
-    const after = incrementUsage(uid);
+    // Increment ONLY on success; signed cookie is the single source of
+    // truth for both enforcement and the UI counter.
+    const after = usageFromUsed(used + 1);
     const res = Response.json({ result, usage: after });
-    if (isNew) {
-      res.headers.append(
-        "Set-Cookie",
-        `prdforge_uid=${uid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 365}`
-      );
-    }
+    res.headers.append("Set-Cookie", usageCookieHeader(used + 1));
     return res;
   } catch (e) {
     // Never show raw parser/provider errors to users. Quota is only
