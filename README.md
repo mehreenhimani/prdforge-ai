@@ -87,6 +87,15 @@ content) and recorded in `result.meta.revision.failureReason`
 If a revision fails or reviewer gaps remain, the result carries
 `openIssues` and the UI/downloads show a prominent
 "This PRD has N open issues" banner listing them — never small grey text.
+Reviewer resilience: the Reviewer gets a compact document (title,
+summary, topic/response only), a 6k output cap and a concise-output
+rule (max 3 strengths, max 6 short gaps). Any reviewer failure
+(truncation, API error, invalid JSON, no numeric score) retries ONCE
+with a shorter compact prompt, logging the reason; usage from both
+attempts is counted. If the retry also fails, the PRD, executive
+summary and open-issues banner are still returned with
+`reviewer.score: null` and "Score unavailable — review manually" in
+UI/downloads/meta — never 0/100.
 Every PRD starts with a half-page executive summary (problem, solution,
 primary metric + baseline, timeline, top risks, decision needed) in the
 UI and all downloads; a deterministic fallback fills any field the
