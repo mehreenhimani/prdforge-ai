@@ -20,9 +20,45 @@ const AGENTS = [
   { name: "Reviewer", role: "Scores the gaps", icon: "shield" },
 ];
 const EXAMPLES = [
-  { idea: "AI Meeting Assistant", audience: "Product Managers in remote teams", industry: "SaaS", blurb: "Notes, actions and decisions from every call." },
-  { idea: "AI Support Copilot", audience: "Customer support agents", industry: "Financial Services", blurb: "Draft replies with evidence and guardrails." },
-  { idea: "Fraud Alert Triage Agent", audience: "Fraud operations analysts", industry: "Banking", blurb: "Prioritise alerts, explain risk, cut false positives." },
+  { idea: "AI Meeting Assistant", audience: "Product Managers in remote teams", industry: "SaaS", notes: "", blurb: "Notes, actions and decisions from every call." },
+  { idea: "AI Support Copilot", audience: "Customer support agents", industry: "Financial Services", notes: "", blurb: "Draft replies with evidence and guardrails." },
+  { idea: "Fraud Alert Triage Agent", audience: "Fraud operations analysts", industry: "Banking", notes: "", blurb: "Prioritise alerts, explain risk, cut false positives." },
+];
+// Clickable domain example INPUTS (audit-tested domains, 26 Dec 2026).
+// Clicking fills the generator form; the PRD itself is generated live.
+const DOMAIN_EXAMPLES = [
+  {
+    domain: "Fintech",
+    idea: "AI fraud alert triage for retail banking",
+    audience: "Fraud operations analysts at a European retail bank",
+    industry: "Banking / fintech",
+    notes: "Analysts review 400 alerts a day, most are false positives. Need explainable risk reasons, human approval before blocking a card, audit trail for regulators.",
+    blurb: "Prioritise 400 daily alerts, explain risk, keep humans in control.",
+  },
+  {
+    domain: "Healthcare",
+    idea: "AI discharge summary assistant for hospitals",
+    audience: "Hospital doctors and nurses",
+    industry: "Healthcare",
+    notes: "Doctors spend 45 minutes per discharge summary. Patient data is sensitive, doctor must review and sign, no diagnosis by AI, GDPR and medical record accuracy critical.",
+    blurb: "Draft summaries doctors review and sign — no AI diagnosis.",
+  },
+  {
+    domain: "B2B SaaS",
+    idea: "AI churn risk copilot for customer success teams",
+    audience: "Customer success managers at B2B SaaS companies",
+    industry: "B2B SaaS",
+    notes: "CSMs manage 60 accounts each, churn signals hidden in support tickets and usage data. Need weekly risk list with reasons and suggested next action, CRM integration later.",
+    blurb: "Weekly churn-risk list with reasons and next actions.",
+  },
+  {
+    domain: "Productivity",
+    idea: "AI Meeting Assistant",
+    audience: "Product Managers in remote teams",
+    industry: "SaaS",
+    notes: "Remote PMs lose decisions and action items across calls. Need transcript, decision log, action owners and due dates, with evidence links back to what was said.",
+    blurb: "Notes, decisions and actions from every call.",
+  },
 ];
 
 function Icon({ name, size = 20 }) {
@@ -90,7 +126,7 @@ export default function Home() {
   useEffect(() => { fetch("/api/usage").then((r) => r.json()).then((d) => setUsage(d.usage)).catch(() => {}); }, []);
 
   function applyExample(ex) {
-    setMode("ai"); setIdea(ex.idea); setAudience(ex.audience); setIndustry(ex.industry);
+    setMode("ai"); setIdea(ex.idea); setAudience(ex.audience); setIndustry(ex.industry); setNotes(ex.notes || "");
     document.getElementById("forge-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
@@ -201,7 +237,7 @@ export default function Home() {
             {usage && <p className="form-usage">{usage.remaining} of {usage.limit} free PRDs left</p>}
           </div>
           {error && <p className="err" role="alert">{error}</p>}
-          <p className="fineprint">AI output can hallucinate. Verify metrics, market claims and legal points before use. Free beta: 3 PRDs. Paid plans coming soon (€5 per PRD / €15 per month).</p>
+          <p className="fineprint">Quality loop: if the Reviewer scores a draft below 90, the Writer revises it once against every gap and the Reviewer re-scores. AI output can still hallucinate — verify metrics, market claims and legal points before use. Free beta: 3 PRDs. Paid plans coming soon (€5 per PRD / €15 per month).</p>
         </section>
 
         <div className="examples" aria-label="Example ideas">
@@ -220,7 +256,8 @@ export default function Home() {
           <p className="kicker dark">Your forged PRD</p>
           <h2 id="result-title">{result.title}</h2>
           {result.demo && <p className="result-note">Demo mode: sample content, no AI cost. Add an Anthropic (Claude) API key to generate real content.</p>}
-          {result.meta && !result.demo && <p className="result-note">Hybrid routing: {result.meta.routing.map((r) => `${r.stage} (${r.tier}: ${r.model})`).join(" → ")} · {result.meta.usage.totalTokens.toLocaleString()} tokens · est. ${result.meta.usage.estimatedCostUsd.toFixed(4)}</p>}
+          {result.meta && !result.demo && <p className="result-note">Hybrid routing: {result.meta.routing.map((r) => `${r.stage} (${r.tier}: ${r.model})`).join(" → ")} · {result.meta.usage.totalTokens.toLocaleString()} tokens · est. ${result.meta.usage.estimatedCostUsd.toFixed(4)}{result.meta.revision?.succeeded ? ` · Auto-revised once: ${result.meta.revision.initialScore} → ${result.meta.revision.finalScore}/100` : result.meta.revision?.attempted ? " · Revision attempted, original draft kept" : ""}</p>}
+          {result.meta?.revision?.succeeded && result.demo && <p className="result-note">Demo simulates the quality loop: draft {result.meta.revision.initialScore}/100 → auto-revision → {result.meta.revision.finalScore}/100.</p>}
           <div className="download-row">
             <button type="button" className="download-pill" onClick={() => download("prdforge-prd.md", toMarkdown(result), "text/markdown")}><Icon name="download" size={15} /> Markdown</button>
             <button type="button" className="download-pill" onClick={() => download("prdforge-prd.doc", toTableHtml(result), "application/msword")}><Icon name="download" size={15} /> Word</button>
@@ -307,7 +344,7 @@ export default function Home() {
             <span className="arch-icon"><Icon name="shield" size={22} /></span>
             <h3>Reviewer agent</h3>
             <p className="arch-model">Claude Sonnet · strong</p>
-            <p>Scores the PRD out of 100 and calls out strengths and gaps — weak metrics, missing failure cases, unclear rollout.</p>
+            <p>Scores the PRD out of 100 against a strict rubric. <strong>Below 90, the Writer auto-revises</strong> against every gap and the Reviewer re-scores.</p>
             <span className="arch-arrow" aria-hidden="true">→</span>
           </li>
           <li className="arch-node arch-output">
@@ -321,7 +358,7 @@ export default function Home() {
 
         <p className="arch-loop">
           <span className="arch-loop-arrow" aria-hidden="true">↩</span>
-          <span><strong>Feedback loop:</strong> Reviewer gaps go back to you — add evidence, fix the weak spots, regenerate and watch the score move.</span>
+          <span><strong>Quality loop:</strong> draft below 90/100 is auto-revised once against every Reviewer gap, then re-scored — before you ever see it. Remaining gaps go back to you to add evidence and regenerate.</span>
         </p>
 
         <ul className="arch-guardrails" aria-label="Guardrails">
@@ -383,6 +420,23 @@ export default function Home() {
           <p>Reviewer strengths and gaps are listed with every PRD, so you know what to fix before stakeholders ask.</p>
           <p className="sample-downloads">Download as <strong>Markdown</strong> · <strong>Word</strong> · <strong>Excel</strong></p>
         </div>
+
+        <div className="domain-examples">
+          <p className="kicker dark">Try your domain</p>
+          <h3>Click an example — we fill the form for you</h3>
+          <p className="domain-intro">These are example <strong>inputs</strong> from domains we quality-tested, not pre-written outputs. Click one, check the filled form, press Generate — your PRD is forged live, with the auto-revision quality loop.</p>
+          <div className="domain-grid">
+            {DOMAIN_EXAMPLES.map((ex) => (
+              <button key={ex.domain} type="button" className="domain-card" onClick={() => applyExample(ex)} aria-label={`Fill the generator with the ${ex.domain} example: ${ex.idea}`}>
+                <span className="domain-tag">{ex.domain}</span>
+                <strong>{ex.idea}</strong>
+                <span>{ex.blurb}</span>
+                <small>{ex.audience} · {ex.industry}</small>
+                <span className="domain-cta">Use this example →</span>
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section className="workflow" aria-labelledby="workflow-title">
@@ -391,7 +445,7 @@ export default function Home() {
         <ol className="workflow-steps">
           <li><strong>Paste your notes</strong><span>Discovery calls, customer notes or a rough idea — evidence stays separate from assumptions.</span></li>
           <li><strong>Agents draft the AI PRD</strong><span>Discover, Design, Develop and Deploy run in sequence, covering the six essentials.</span></li>
-          <li><strong>Reviewer flags the gaps</strong><span>A score with strengths and gaps, so weak metrics and missing failure cases surface early.</span></li>
+          <li><strong>Reviewer flags, Writer revises</strong><span>Below 90/100 the draft is auto-revised against every gap and re-scored before you see it.</span></li>
           <li><strong>Download and share</strong><span>Word for stakeholders, Excel for planning, Markdown for your docs.</span></li>
           <li><strong>Iterate with feedback</strong><span>Bring comments back, regenerate, and watch the reviewer score move.</span></li>
         </ol>
