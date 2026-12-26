@@ -25,7 +25,7 @@ for example if an enterprise customer needs Azure/EU data residency.
 - Downloads: Markdown, Word (.doc), Excel (.xls).
 - Freemium: 3 free generations per browser, enforced server-side via a
   signed httpOnly cookie carrying the used-count (`lib/limit.js`);
-  premium planned at €3 per PRD or €9/month. Set `USAGE_COOKIE_SECRET`
+  premium planned at €3 per PRD or €9/month with a fair-use limit of 30 PRDs/month on the monthly plan (at ~$0.12–0.25 model cost per PRD, ~20–30/month would consume the €9 fee; enforce the cap in the usage store when login/billing land). Set `USAGE_COOKIE_SECRET`
   in Vercel env (long random value). Honest limit: deleting cookies /
   incognito resets the count until login + persistent store land.
 - Anthropic API via environment variables only. With no key set it runs
@@ -60,7 +60,8 @@ for example if an enterprise customer needs Azure/EU data residency.
 | Discovery | cheap | `claude-haiku-5-5` | $0.10 in / $0.50 out | Extract brief from idea/notes, separate evidence vs assumptions |
 | Writer | strong | `claude-sonnet-5-6` | $2 in / $10 out | Write the full 4D or Classic PRD |
 | Reviewer | strong | `claude-sonnet-5-6` | $2 in / $10 out | Strict-rubric score, strengths, concrete gaps |
-| Writer revision (only if score < 90) | strong | `claude-sonnet-5-6` | $2 in / $10 out | Rewrite fixing every reviewer gap |
+| Writer patch revision (only if score < 90) | strong | `claude-sonnet-5-6` | $2 in / $10 out | Rewrite ONLY the flagged rows/sections (patch JSON, 6k output cap) |
+| Writer full revision (fallback only) | strong | `claude-sonnet-5-6` | $2 in / $10 out | Full rewrite, only if no patch applies and cost headroom remains (16k cap) |
 | Reviewer final (only after revision) | strong | `claude-sonnet-5-6` | $2 in / $10 out | Re-score the revised PRD |
 
 Prices checked Dec 2026. Note: Haiku's cheap rate applies to prompts up
@@ -71,16 +72,32 @@ capped in code). Model names and prices are env vars
 Check the model names in your Anthropic Console before deploying.
 
 Quality loop: if the strict Reviewer scores the first draft below 90/100,
-the Writer runs ONE revision pass fixing every listed gap and the
-Reviewer re-scores (max one revision; if revision/re-score fails, the
-original PRD and score are returned). `result.meta.revision` records
-initial/final scores; all stages count in tokens/cost.
+a TARGETED PATCH revision rewrites only the flagged rows/sections
+(reviewer gaps name Phase/Topic; `selectPatchTargets` + `applyPatches`
+in `lib/ai.js` validate every patch before merging), then the Reviewer
+re-scores the full PRD. Max two patch attempts, second only while the
+running estimated cost leaves headroom under the typical-cost target
+(`GENERATION_COST_TARGET_USD`, default $0.25). Full-document rewrite is
+only a fallback when no patch applies and cost headroom remains — the
+old always-full-rewrite loop produced a $0.42 / ~4-minute run whose
+revision was discarded (Claude retest 26 Dec 2026, 85/100). Every
+rejection is logged server-side (reason/counts/scores/cost, no user
+content) and recorded in `result.meta.revision.failureReason`
+(e.g. `patch_no_improvement:81->80`, `patch_failed:patch_target_not_found;full_revision_skipped:cost_budget`).
+If a revision fails or reviewer gaps remain, the result carries
+`openIssues` and the UI/downloads show a prominent
+"This PRD has N open issues" banner listing them — never small grey text.
+Every PRD starts with a half-page executive summary (problem, solution,
+primary metric + baseline, timeline, top risks, decision needed) in the
+UI and all downloads; a deterministic fallback fills any field the
+Writer omits, without inventing numbers.
 
 Estimated cost: live audit generations without revision measured
-~$0.05–0.06 per PRD. With one revision + re-score, expect roughly
-**$0.09–0.14 per PRD** and about 1.5–2× the latency (approx. 90–150s
-vs under 60s) — estimates only, to be confirmed by the first live
-re-test; per-generation logs are truth. Beta of 5 PMs × 3 PRDs ≈
+~$0.05–0.06 per PRD; a Claude retest run with the old full-rewrite
+loop cost $0.42. With targeted patch revision (small output) + re-score,
+aim for **under $0.25 per PRD typical** (`GENERATION_COST_TARGET_USD`
+guard stops second attempts/fallbacks that would breach it) — estimate
+only, to be confirmed by live re-test; per-generation logs are truth. Beta of 5 PMs × 3 PRDs ≈
 $1.35–2.10 total at that rate. At €3 per PRD the margin is very healthy; the real
 risk is abuse, which is why the 3-free limit and a spending limit
 matter. Actual cost per generation is logged — trust the logs and the
@@ -149,7 +166,7 @@ No keys needed: you will see "Demo mode" sample PRDs.
    privacy) — get proper advice before first sale.
 2. Stripe account in Mehreen's name; test mode first.
 3. Login (Auth.js) + persistent usage store (Vercel KV/Postgres).
-4. Pricing page: €3 per PRD / €9 per month (freemium premium) (idea to test, vs ChatPRD $15).
+4. Pricing page: €3 per PRD / €9 per month with fair-use limit 30 PRDs/month (freemium premium) (idea to test, vs ChatPRD $15).
 5. Analytics (PostHog): activation, exports, conversion, cost per PRD.
 6. Public launch (LinkedIn, Product Hunt). App Store only after paying
    users are proven on web.
