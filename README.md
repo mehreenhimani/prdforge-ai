@@ -35,9 +35,23 @@ for example if an enterprise customer needs Azure/EU data residency.
   response (no keys, no user content in logs).
 - Login and Stripe are marked stubs (`lib/next-steps.js`), not active.
 - Privacy (footer, plain English): idea/notes go to the Anthropic API
-  only to generate the PRD; no data sale; beta by Mehreen Himani;
-  contact via github.com/mehreenhimani. Full Impressum/privacy/terms
-  still required before charging.
+  only to generate the PRD, under Anthropic's API terms. Verified in
+  code 26 Dec 2026: the app saves no idea/notes/PRD in a database,
+  files or browser storage after the response; server logs hold only
+  stage/tokens/latency/cost, never user content. Usage cookie kept up
+  to 1 year, counts free PRDs only. No data sale; beta by Mehreen
+  Himani; contact via github.com/mehreenhimani. Full Impressum,
+  privacy notice and consumer terms must be checked/published before
+  charging in Germany — no legal entity/address is claimed yet.
+- Real progress: generation streams server stage events (SSE) as each
+  agent actually runs; "revising" is shown only when the server
+  confirms a revision started. Final meta lists actual stages/scores.
+- Spend protection: global daily generation cap per server instance
+  (`DAILY_GENERATION_CAP`, default 40 attempts/day UTC, in-memory —
+  resets on restart, parallel instances count separately). It slows
+  abuse but does NOT close the cookie-reset loophole. The real
+  backstop is the Anthropic Console monthly limit ($10/month).
+  Login + persistent store required before charging.
 
 ## Hybrid routing and cost per PRD
 
@@ -122,7 +136,8 @@ No keys needed: you will see "Demo mode" sample PRDs.
 4. Project Settings → Environment Variables: add
    `ANTHROPIC_API_KEY`, `ANTHROPIC_STRONG_MODEL`,
    `ANTHROPIC_CHEAP_MODEL`, `FREE_GENERATION_LIMIT=3`,
-   `USAGE_COOKIE_SECRET` (long random value, signs the free-limit cookie).
+   `USAGE_COOKIE_SECRET` (long random value, signs the free-limit cookie),
+   optionally `DAILY_GENERATION_CAP=40`.
 5. Deploy. You get a public `https://….vercel.app` link — that is your
    live product link. Test it in a private/incognito window like a user:
    one AI PRD, one Classic PRD, downloads, and the 3-free limit block.
