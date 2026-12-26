@@ -1,8 +1,10 @@
 import { cookies } from "next/headers";
-import { getUsage } from "../../../lib/limit";
+import { USAGE_COOKIE, parseUsageCookie, usageFromUsed } from "../../../lib/limit";
 
+// Same signed cookie the generate route enforces — counter and limit
+// can never disagree.
 export async function GET() {
   const jar = await cookies();
-  const uid = jar.get("prdforge_uid")?.value;
-  return Response.json({ usage: uid ? getUsage(uid) : { used: 0, limit: 3, remaining: 3 } });
+  const used = parseUsageCookie(jar.get(USAGE_COOKIE)?.value);
+  return Response.json({ usage: usageFromUsed(used) });
 }
