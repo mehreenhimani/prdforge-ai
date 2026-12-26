@@ -19,7 +19,9 @@ for example if an enterprise customer needs Azure/EU data residency.
   strategy.
 - Classic PRD mode: strategic fit, user problem, goals and metrics,
   solution, functional requirements, risks, out of scope.
-- Paste notes/transcript input, one-click "AI Meeting Assistant" example.
+- Paste notes/transcript input; clickable domain example inputs at the
+  bottom (Fintech fraud triage, Healthcare discharge summary, B2B SaaS
+  churn copilot, AI Meeting Assistant) fill the form in one click.
 - Downloads: Markdown, Word (.doc), Excel (.xls).
 - Free limit: 3 generations per user, enforced server-side.
 - Anthropic API via environment variables only. With no key set it runs
@@ -35,7 +37,9 @@ for example if an enterprise customer needs Azure/EU data residency.
 |---|---|---|---|---|
 | Discovery | cheap | `claude-haiku-5-5` | $0.10 in / $0.50 out | Extract brief from idea/notes, separate evidence vs assumptions |
 | Writer | strong | `claude-sonnet-5-6` | $2 in / $10 out | Write the full 4D or Classic PRD |
-| Reviewer | strong | `claude-sonnet-5-6` | $2 in / $10 out | Score, strengths, gaps |
+| Reviewer | strong | `claude-sonnet-5-6` | $2 in / $10 out | Strict-rubric score, strengths, concrete gaps |
+| Writer revision (only if score < 90) | strong | `claude-sonnet-5-6` | $2 in / $10 out | Rewrite fixing every reviewer gap |
+| Reviewer final (only after revision) | strong | `claude-sonnet-5-6` | $2 in / $10 out | Re-score the revised PRD |
 
 Prices checked Dec 2026. Note: Haiku's cheap rate applies to prompts up
 to 100k tokens (our discovery prompts are far below that; notes input is
@@ -44,10 +48,18 @@ capped in code). Model names and prices are env vars
 `ANTHROPIC_*_PRICE_PER_1M`), so they can change without a code change.
 Check the model names in your Anthropic Console before deploying.
 
-Estimated cost: assuming ~10k input + ~8k output tokens per PRD across
-stages, hybrid routing lands around **$0.03–0.05 per PRD** (Sonnet-only
-would be ~$0.10, Haiku-only under $0.01). Beta of 5 PMs × 3 PRDs ≈
-$0.50–0.75 total. At €5 per PRD the margin is very healthy; the real
+Quality loop: if the strict Reviewer scores the first draft below 90/100,
+the Writer runs ONE revision pass fixing every listed gap and the
+Reviewer re-scores (max one revision; if revision/re-score fails, the
+original PRD and score are returned). `result.meta.revision` records
+initial/final scores; all stages count in tokens/cost.
+
+Estimated cost: live audit generations without revision measured
+~$0.05–0.06 per PRD. With one revision + re-score, expect roughly
+**$0.09–0.14 per PRD** and about 1.5–2× the latency (approx. 90–150s
+vs under 60s) — estimates only, to be confirmed by the first live
+re-test; per-generation logs are truth. Beta of 5 PMs × 3 PRDs ≈
+$1.35–2.10 total at that rate. At €5 per PRD the margin is very healthy; the real
 risk is abuse, which is why the 3-free limit and a spending limit
 matter. Actual cost per generation is logged — trust the logs and the
 Anthropic invoice over this estimate. Output caps (`max_tokens` per
