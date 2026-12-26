@@ -13,7 +13,7 @@ import {
 export const maxDuration = 300;
 
 const DAILY_CAP_MESSAGE =
-  "PRDForge has reached today's beta generation limit, so no new PRDs can be generated right now. Please try again tomorrow. This daily cap protects the beta budget; premium (€3 per PRD or €9 per month) is coming soon.";
+  "PRDForge has reached today's beta generation limit, so no new PRDs can be generated right now. Please try again tomorrow. This daily cap protects the beta budget; premium (€3 per PRD or €9 per month, fair-use limit 30 PRDs/month) is coming soon.";
 
 const FAILURE_MESSAGE =
   "Sorry — the AI returned an unreadable result and we could not build your PRD. Your free PRD was not used. Please try again; if it keeps happening, shorten the notes and retry.";
@@ -27,7 +27,7 @@ export async function POST(req) {
       {
         error: "Free beta limit reached",
         message:
-          "You have used your 3 free PRDs. PRDForge is freemium — premium is coming soon at €3 per PRD or €9 per month.",
+          "You have used your 3 free PRDs. PRDForge is freemium — premium is coming soon at €3 per PRD or €9 per month (fair-use limit: 30 PRDs/month).",
         usage,
       },
       { status: 402 }
