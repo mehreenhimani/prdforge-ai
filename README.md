@@ -23,13 +23,21 @@ for example if an enterprise customer needs Azure/EU data residency.
   bottom (Fintech fraud triage, Healthcare discharge summary, B2B SaaS
   churn copilot, AI Meeting Assistant) fill the form in one click.
 - Downloads: Markdown, Word (.doc), Excel (.xls).
-- Free limit: 3 generations per user, enforced server-side.
+- Freemium: 3 free generations per browser, enforced server-side via a
+  signed httpOnly cookie carrying the used-count (`lib/limit.js`);
+  premium planned at €3 per PRD or €9/month. Set `USAGE_COOKIE_SECRET`
+  in Vercel env (long random value). Honest limit: deleting cookies /
+  incognito resets the count until login + persistent store land.
 - Anthropic API via environment variables only. With no key set it runs
   in free mock/demo mode (sample content, no cost) for safe testing.
 - Every generation logs stage, model tier, tokens, latency and estimated
   cost on the server, and returns the same as `result.meta` in the API
   response (no keys, no user content in logs).
 - Login and Stripe are marked stubs (`lib/next-steps.js`), not active.
+- Privacy (footer, plain English): idea/notes go to the Anthropic API
+  only to generate the PRD; no data sale; beta by Mehreen Himani;
+  contact via github.com/mehreenhimani. Full Impressum/privacy/terms
+  still required before charging.
 
 ## Hybrid routing and cost per PRD
 
@@ -59,7 +67,7 @@ Estimated cost: live audit generations without revision measured
 **$0.09–0.14 per PRD** and about 1.5–2× the latency (approx. 90–150s
 vs under 60s) — estimates only, to be confirmed by the first live
 re-test; per-generation logs are truth. Beta of 5 PMs × 3 PRDs ≈
-$1.35–2.10 total at that rate. At €5 per PRD the margin is very healthy; the real
+$1.35–2.10 total at that rate. At €3 per PRD the margin is very healthy; the real
 risk is abuse, which is why the 3-free limit and a spending limit
 matter. Actual cost per generation is logged — trust the logs and the
 Anthropic invoice over this estimate. Output caps (`max_tokens` per
@@ -67,10 +75,12 @@ stage in `lib/ai.js`) also bound worst-case spend per call.
 
 **Honest limits**
 - AI output can hallucinate. Verify metrics/market/legal claims.
-- Usage counting uses an anonymous cookie + simple store
-  (`lib/limit.js`). On Vercel the filesystem is ephemeral: before public
-  launch, replace it with Vercel KV/Postgres/Supabase (same functions).
-  Clearing browser storage can reset a guest's free count until login.
+- Usage counting: signed cookie count (`lib/limit.js`, HMAC with
+  `USAGE_COOKIE_SECRET`). Fixed 26 Dec 2026 after the old file/memory
+  store lost counts on Vercel's ephemeral serverless filesystem
+  (counter stuck, server reported 0 used). Editing the count breaks
+  the signature; deleting cookies/incognito still resets it — real
+  enforcement needs login + persistent store before charging.
 - Every real generation costs Anthropic usage. Keep the free limit on,
   share privately first, set a spending limit (below).
 - The real Anthropic path is code-complete but untested with a live key
@@ -111,7 +121,8 @@ No keys needed: you will see "Demo mode" sample PRDs.
 3. Vercel → Add New Project → import the repo. Framework: Next.js (auto).
 4. Project Settings → Environment Variables: add
    `ANTHROPIC_API_KEY`, `ANTHROPIC_STRONG_MODEL`,
-   `ANTHROPIC_CHEAP_MODEL`, `FREE_GENERATION_LIMIT=3`.
+   `ANTHROPIC_CHEAP_MODEL`, `FREE_GENERATION_LIMIT=3`,
+   `USAGE_COOKIE_SECRET` (long random value, signs the free-limit cookie).
 5. Deploy. You get a public `https://….vercel.app` link — that is your
    live product link. Test it in a private/incognito window like a user:
    one AI PRD, one Classic PRD, downloads, and the 3-free limit block.
@@ -123,7 +134,7 @@ No keys needed: you will see "Demo mode" sample PRDs.
    privacy) — get proper advice before first sale.
 2. Stripe account in Mehreen's name; test mode first.
 3. Login (Auth.js) + persistent usage store (Vercel KV/Postgres).
-4. Pricing page: €5 per PRD / €15 per month (idea to test, vs ChatPRD $15).
+4. Pricing page: €3 per PRD / €9 per month (freemium premium) (idea to test, vs ChatPRD $15).
 5. Analytics (PostHog): activation, exports, conversion, cost per PRD.
 6. Public launch (LinkedIn, Product Hunt). App Store only after paying
    users are proven on web.
