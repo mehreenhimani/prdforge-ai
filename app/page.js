@@ -1,14 +1,51 @@
 "use client";
 import { useEffect, useState } from "react";
 
-const ESSENTIALS = ["User problems", "Product features", "Success metrics", "AI requirements", "Failure scenarios", "Rollout strategy"];
+const ESSENTIALS = [
+  { name: "User problems", phase: "Discover", text: "Whose pain, how often, and what it costs today." },
+  { name: "Product features", phase: "Design", text: "The smallest lovable feature set, in priority order." },
+  { name: "Success metrics", phase: "Develop", text: "Leading and lagging signals that prove value." },
+  { name: "AI requirements", phase: "Design", text: "Model, data, prompts, latency and cost guardrails." },
+  { name: "Failure scenarios", phase: "Develop", text: "Hallucinations, edge cases and safe fallbacks." },
+  { name: "Rollout strategy", phase: "Deploy", text: "Beta, feedback loops, launch and pricing path." },
+];
 const SKILLS = ["Product Discovery", "PRD Writing", "AI Strategy"];
+const CAPABILITIES = ["Product strategy", "Vision & narrative", "Customer insight", "Leading / lagging metrics", "Roadmap & OKRs", "Product spec", "Design alignment"];
 const FLOW = ["Discover", "Design", "Develop", "Deploy", "Reviewer score"];
+const AGENTS = [
+  { name: "Discover", role: "Finds the real problem", icon: "compass" },
+  { name: "Design", role: "Shapes the solution", icon: "pen" },
+  { name: "Develop", role: "Specs the build", icon: "code" },
+  { name: "Deploy", role: "Plans the launch", icon: "rocket" },
+  { name: "Reviewer", role: "Scores the gaps", icon: "shield" },
+];
+const EXAMPLES = [
+  { idea: "AI Meeting Assistant", audience: "Product Managers in remote teams", industry: "SaaS", blurb: "Notes, actions and decisions from every call." },
+  { idea: "AI Support Copilot", audience: "Customer support agents", industry: "Financial Services", blurb: "Draft replies with evidence and guardrails." },
+  { idea: "Fraud Alert Triage Agent", audience: "Fraud operations analysts", industry: "Banking", blurb: "Prioritise alerts, explain risk, cut false positives." },
+];
+
+function Icon({ name, size = 20 }) {
+  const paths = {
+    flame: <path d="M12 3c1 3-2 4.5-2 7a2 2 0 0 0 4 0c0-1-.5-1.8-.5-1.8S16 10 16 13a4.5 4.5 0 0 1-9 0c0-4 4-6 5-10Z" />,
+    compass: <><circle cx="12" cy="12" r="9" /><path d="m15 9-1.8 4.2L9 15l1.8-4.2L15 9Z" /></>,
+    pen: <path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3Z M13.5 6.5l3 3" />,
+    code: <path d="m8 8-4 4 4 4 M16 8l4 4-4 4 M13.5 5l-3 14" />,
+    rocket: <path d="M12 15c5-3 7-8 7-12-4 0-9 2-12 7l-2 5 5-2Z M9 12l3 3 M5 15c-1.5.5-2.5 2-3 4 2-.5 3.5-1.5 4-3" />,
+    shield: <path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3Z M9 12l2 2 4-4" />,
+    check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+    download: <path d="M12 4v11 M7 11l5 5 5-5 M5 20h14" />,
+    spark: <path d="M12 3v4 M12 17v4 M3 12h4 M17 12h4 M6 6l2.5 2.5 M15.5 15.5 18 18 M18 6l-2.5 2.5 M8.5 15.5 6 18" />,
+  };
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
+  );
+}
 
 function toMarkdown(r) {
   let md = `# ${r.title || "PRD"}\n\n`;
   if (r.phases) {
-    md += `## Six essentials\n${ESSENTIALS.map((e) => `- [x] ${e}`).join("\n")}\n\n`;
+    md += `## Six essentials\n${ESSENTIALS.map((e) => `- [x] ${e.name}`).join("\n")}\n\n`;
     for (const p of r.phases) {
       md += `## ${p.phase.toUpperCase()}\n\n| Theme | Topic | Key Question | Your Response |\n|---|---|---|---|\n`;
       for (const row of p.rows) md += `| ${row.theme} | ${row.topic} | ${row.question} | ${String(row.response).replaceAll("|", "/")} |\n`;
@@ -52,6 +89,11 @@ export default function Home() {
 
   useEffect(() => { fetch("/api/usage").then((r) => r.json()).then((d) => setUsage(d.usage)).catch(() => {}); }, []);
 
+  function applyExample(ex) {
+    setMode("ai"); setIdea(ex.idea); setAudience(ex.audience); setIndustry(ex.industry);
+    document.getElementById("forge-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   async function generate() {
     setBusy(true); setError(""); setResult(null);
     for (let i = 0; i < FLOW.length; i++) { setStep(i); await new Promise((r) => setTimeout(r, 350)); }
@@ -69,59 +111,305 @@ export default function Home() {
 
   return (
     <main>
-      <p className="pill">PRDForge AI</p>
-      <h1>AI Product Requirements Document (PRD)</h1>
-      <p className="sub">Think like an AI Product Manager, not just someone prompting a model.</p>
-      <div>{ESSENTIALS.map((e) => <span key={e} className="pill">{e}</span>)}</div>
-      <div style={{ marginTop: 8 }}>{SKILLS.map((s) => <span key={s} className="pill">{s}</span>)}</div>
-      <p className="note">{FLOW.join(" → ")}{usage ? ` · ${usage.remaining} of ${usage.limit} free PRDs left` : ""}</p>
+      <div className="hero">
+        <header className="topbar">
+          <p className="eyebrow"><Icon name="flame" size={16} /> PRDForge AI</p>
+          <p className="usage-pill">{usage ? `${usage.remaining} of ${usage.limit} free PRDs left` : "Free beta · 3 PRDs"}</p>
+        </header>
 
-      <section className="card">
-        <div className="row">
-          <button className={mode === "ai" ? "" : "secondary"} onClick={() => setMode("ai")}>AI PRD · 4D Method</button>
-          <button className={mode === "classic" ? "" : "secondary"} onClick={() => setMode("classic")}>Classic PRD · 7 factors</button>
-          <button className="secondary" onClick={() => { setMode("ai"); setIdea("AI Meeting Assistant"); setAudience("Product Managers in remote teams"); setIndustry("SaaS"); }}>
-            Build an AI Meeting Assistant PRD
-          </button>
+        <h1>AI Product Requirements Document (PRD), <em>forged</em> from your idea.</h1>
+        <p className="intro">
+          Think like an AI Product Manager, not just someone prompting a model. A multi-agent forge runs{" "}
+          <strong>Discover → Design → Develop → Deploy</strong>, then a Reviewer scores the gaps — and you download a PRD your team can actually build from.
+        </p>
+
+        <ol className="pipeline" aria-label="Agent pipeline">
+          {AGENTS.map((a, i) => (
+            <li key={a.name} className={busy && step === i ? "agent active" : "agent"}>
+              <span className="agent-icon"><Icon name={a.icon} /></span>
+              <span className="agent-name">{a.name}</span>
+              <span className="agent-role">{a.role}</span>
+              {i < AGENTS.length - 1 && <span className="agent-arrow" aria-hidden="true">→</span>}
+            </li>
+          ))}
+        </ol>
+
+        <section className="essentials" aria-labelledby="essentials-title">
+          <div className="essentials-head">
+            <div>
+              <p className="kicker">The six essentials</p>
+              <h2 id="essentials-title">Every AI PRD, checked six ways.</h2>
+            </div>
+            <div className="skills" aria-label="Skills">
+              <span className="skills-label">Skills</span>
+              {SKILLS.map((s) => <span key={s} className="skill-pill">{s}</span>)}
+            </div>
+          </div>
+          <div className="essentials-grid">
+            {ESSENTIALS.map((e, i) => (
+              <article key={e.name} className="essential-card">
+                <p className="essential-meta"><span>{String(i + 1).padStart(2, "0")}</span><span className="essential-phase">{e.phase}</span></p>
+                <h3>{e.name}</h3>
+                <p>{e.text}</p>
+              </article>
+            ))}
+          </div>
+          <div className="see-strip">
+            <p><strong>See it in action</strong><span>One click fills the form with a real example.</span></p>
+            <button type="button" className="cta" onClick={() => applyExample(EXAMPLES[0])}>
+              <Icon name="flame" size={18} /> Build an AI Meeting Assistant PRD
+            </button>
+          </div>
+        </section>
+
+        <section className="form-panel" id="forge-form" aria-labelledby="form-title">
+          <h2 id="form-title" className="form-title">Forge your PRD</h2>
+          <div className="mode-grid" role="group" aria-label="Document type">
+            <button type="button" aria-pressed={mode === "ai"} className={mode === "ai" ? "mode-card selected" : "mode-card"} onClick={() => setMode("ai")}>
+              <strong>AI PRD · 4D Method</strong>
+              <span>Discover, Design, Develop, Deploy table with the six essentials.</span>
+            </button>
+            <button type="button" aria-pressed={mode === "classic"} className={mode === "classic" ? "mode-card selected" : "mode-card"} onClick={() => setMode("classic")}>
+              <strong>Classic PRD · 7 factors</strong>
+              <span>Strategic fit, problem, metrics, solution, requirements, risks, out of scope.</span>
+            </button>
+          </div>
+
+          <ul className="capabilities" aria-label="PM capabilities covered">
+            {CAPABILITIES.map((c) => <li key={c}><Icon name="check" size={13} /> {c}</li>)}
+          </ul>
+
+          <label htmlFor="idea">Your product / feature</label>
+          <input id="idea" value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="e.g. AI Meeting Assistant" />
+          <div className="field-grid">
+            <div>
+              <label htmlFor="audience">Target users</label>
+              <input id="audience" value={audience} onChange={(e) => setAudience(e.target.value)} placeholder="e.g. Product Managers" />
+            </div>
+            <div>
+              <label htmlFor="industry">Industry</label>
+              <input id="industry" value={industry} onChange={(e) => setIndustry(e.target.value)} placeholder="e.g. Financial Services" />
+            </div>
+          </div>
+          <label htmlFor="notes">Or paste notes / transcript</label>
+          <textarea id="notes" rows={5} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Paste meeting notes, customer notes or a call transcript. Do not paste secrets." />
+
+          <div className="form-actions">
+            <button type="button" className="cta cta-large" onClick={generate} disabled={busy} aria-live="polite">
+              {busy ? <><span className="ember" aria-hidden="true" /> Running {FLOW[Math.max(0, step)]}…</> : <><Icon name="flame" size={18} /> Generate PRD</>}
+            </button>
+            {usage && <p className="form-usage">{usage.remaining} of {usage.limit} free PRDs left</p>}
+          </div>
+          {error && <p className="err" role="alert">{error}</p>}
+          <p className="fineprint">AI output can hallucinate. Verify metrics, market claims and legal points before use. Free beta: 3 PRDs. Paid plans coming soon (€5 per PRD / €15 per month).</p>
+        </section>
+
+        <div className="examples" aria-label="Example ideas">
+          {EXAMPLES.map((ex) => (
+            <button key={ex.idea} type="button" className="example-card" onClick={() => applyExample(ex)}>
+              <strong>{ex.idea}</strong>
+              <span>{ex.blurb}</span>
+              <small>{ex.audience} · {ex.industry}</small>
+            </button>
+          ))}
         </div>
-        <label>Your product / feature</label>
-        <input value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="e.g. AI Meeting Assistant" />
-        <label>Target users</label>
-        <input value={audience} onChange={(e) => setAudience(e.target.value)} placeholder="e.g. Product Managers" />
-        <label>Industry</label>
-        <input value={industry} onChange={(e) => setIndustry(e.target.value)} placeholder="e.g. Financial Services" />
-        <label>Or paste notes / transcript</label>
-        <textarea rows={5} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Paste meeting notes, customer notes or a call transcript. Do not paste secrets." />
-        <div className="row" style={{ marginTop: 16 }}>
-          <button onClick={generate} disabled={busy}>{busy ? `Running ${FLOW[Math.max(0, step)]}…` : "Generate PRD"}</button>
-        </div>
-        {error && <p className="err">{error}</p>}
-        <p className="note">AI output can hallucinate. Verify metrics, market claims and legal points before use. Free beta: 3 PRDs. Paid plans coming soon (€5 per PRD / €15 per month).</p>
-      </section>
+      </div>
 
       {result && (
-        <section className="card">
-          <h2>{result.title}</h2>
-          {result.demo && <p className="note">Demo mode: sample content, no AI cost. Add an Anthropic (Claude) API key to generate real content.</p>}
-          {result.meta && !result.demo && <p className="note">Hybrid routing: {result.meta.routing.map((r) => `${r.stage} (${r.tier}: ${r.model})`).join(" → ")} · {result.meta.usage.totalTokens.toLocaleString()} tokens · est. ${result.meta.usage.estimatedCostUsd.toFixed(4)}</p>}
-          <div className="row">
-            <button className="secondary" onClick={() => download("prdforge-prd.md", toMarkdown(result), "text/markdown")}>Download Markdown</button>
-            <button className="secondary" onClick={() => download("prdforge-prd.doc", toTableHtml(result), "application/msword")}>Download Word</button>
-            <button className="secondary" onClick={() => download("prdforge-prd.xls", toTableHtml(result), "application/vnd.ms-excel")}>Download Excel</button>
+        <section className="result" aria-labelledby="result-title">
+          <p className="kicker dark">Your forged PRD</p>
+          <h2 id="result-title">{result.title}</h2>
+          {result.demo && <p className="result-note">Demo mode: sample content, no AI cost. Add an Anthropic (Claude) API key to generate real content.</p>}
+          {result.meta && !result.demo && <p className="result-note">Hybrid routing: {result.meta.routing.map((r) => `${r.stage} (${r.tier}: ${r.model})`).join(" → ")} · {result.meta.usage.totalTokens.toLocaleString()} tokens · est. ${result.meta.usage.estimatedCostUsd.toFixed(4)}</p>}
+          <div className="download-row">
+            <button type="button" className="download-pill" onClick={() => download("prdforge-prd.md", toMarkdown(result), "text/markdown")}><Icon name="download" size={15} /> Markdown</button>
+            <button type="button" className="download-pill" onClick={() => download("prdforge-prd.doc", toTableHtml(result), "application/msword")}><Icon name="download" size={15} /> Word</button>
+            <button type="button" className="download-pill" onClick={() => download("prdforge-prd.xls", toTableHtml(result), "application/vnd.ms-excel")}><Icon name="download" size={15} /> Excel</button>
           </div>
           {result.phases?.map((p) => (
-            <div key={p.phase}>
+            <div key={p.phase} className="phase-block">
               <div className="phase">{p.phase.toUpperCase()}</div>
-              <table><thead><tr><th>Theme</th><th>Topic</th><th>Key Question</th><th>Your Response</th></tr></thead>
-              <tbody>{p.rows.map((r, i) => <tr key={i}><td>{r.theme}</td><td>{r.topic}</td><td>{r.question}</td><td>{r.response}</td></tr>)}</tbody></table>
+              <div className="table-wrap">
+                <table><thead><tr><th>Theme</th><th>Topic</th><th>Key Question</th><th>Your Response</th></tr></thead>
+                <tbody>{p.rows.map((r, i) => <tr key={i}><td>{r.theme}</td><td>{r.topic}</td><td>{r.question}</td><td>{r.response}</td></tr>)}</tbody></table>
+              </div>
             </div>
           ))}
-          {result.sections?.map((s) => <div key={s.heading}><h3>{s.heading}</h3><p>{s.body}</p></div>)}
-          {result.reviewer && <div><h3>Reviewer score: {result.reviewer.score}/100</h3>
-            <p><strong>Strengths:</strong> {(result.reviewer.strengths || []).join("; ")}</p>
-            <p><strong>Gaps:</strong> {(result.reviewer.gaps || []).join("; ")}</p></div>}
+          {result.sections?.map((s) => <div key={s.heading} className="result-section"><h3>{s.heading}</h3><p>{s.body}</p></div>)}
+          {result.reviewer && (
+            <div className="reviewer">
+              <p className="reviewer-score"><span>{result.reviewer.score}</span><small>/100<br />Reviewer score</small></p>
+              <div>
+                <p><strong>Strengths:</strong> {(result.reviewer.strengths || []).join("; ")}</p>
+                <p><strong>Gaps:</strong> {(result.reviewer.gaps || []).join("; ")}</p>
+              </div>
+            </div>
+          )}
         </section>
       )}
+
+      <section className="features" aria-label="How PRDForge AI works">
+        <article className="feature-card">
+          <span className="feature-icon"><Icon name="compass" /></span>
+          <h2>The 4D Method</h2>
+          <p>Discover the problem, Design the solution, Develop the spec, Deploy the launch — one table your whole team can read.</p>
+        </article>
+        <article className="feature-card">
+          <span className="feature-icon"><Icon name="shield" /></span>
+          <h2>Reviewer-scored</h2>
+          <p>Every PRD is checked against the six essentials, with strengths and gaps called out before your stakeholders find them.</p>
+        </article>
+        <article className="feature-card">
+          <span className="feature-icon"><Icon name="download" /></span>
+          <h2>Downloads that travel</h2>
+          <p>Markdown for docs, Word for stakeholders, Excel for planning. Your PRD leaves the forge ready to share.</p>
+        </article>
+      </section>
+
+
+      <section className="architecture" aria-labelledby="architecture-title">
+        <div className="arch-head">
+          <div>
+            <p className="kicker">Inside the forge</p>
+            <h2 id="architecture-title">How PRDForge AI works</h2>
+          </div>
+          <p className="arch-intro">Three specialised agents, one quality gate — a fast, cheap model reads your notes, a strong model writes and reviews. Every generation shows its routing, tokens and estimated cost.</p>
+        </div>
+
+        <ol className="arch-flow" aria-label="PRDForge AI architecture flow">
+          <li className="arch-node arch-input">
+            <span className="arch-step">Input</span>
+            <span className="arch-icon"><Icon name="pen" size={22} /></span>
+            <h3>Your idea or notes</h3>
+            <p>Product idea, target users, industry — or paste meeting notes and transcripts.</p>
+            <ul className="arch-chips"><li>Idea</li><li>Notes</li><li>Transcript</li></ul>
+            <span className="arch-arrow" aria-hidden="true">→</span>
+          </li>
+          <li className="arch-node">
+            <span className="arch-step">Agent 1 · Discovery</span>
+            <span className="arch-icon"><Icon name="compass" size={22} /></span>
+            <h3>Discovery agent</h3>
+            <p className="arch-model">Claude Haiku · fast &amp; cheap</p>
+            <p>Extracts the brief and separates <strong>evidence</strong> from <strong>assumptions</strong>, so invented facts are labelled, not hidden.</p>
+            <span className="arch-arrow" aria-hidden="true">→</span>
+          </li>
+          <li className="arch-node arch-strong">
+            <span className="arch-step">Agent 2 · Writer</span>
+            <span className="arch-icon"><Icon name="flame" size={22} /></span>
+            <h3>Writer agent</h3>
+            <p className="arch-model">Claude Sonnet · strong</p>
+            <p>Forges the full document: <strong>Discover → Design → Develop → Deploy</strong>, or the Classic PRD seven factors.</p>
+            <ul className="arch-chips"><li>4D table</li><li>Six essentials</li><li>Classic 7 factors</li></ul>
+            <span className="arch-arrow" aria-hidden="true">→</span>
+          </li>
+          <li className="arch-node arch-strong">
+            <span className="arch-step">Agent 3 · Reviewer</span>
+            <span className="arch-icon"><Icon name="shield" size={22} /></span>
+            <h3>Reviewer agent</h3>
+            <p className="arch-model">Claude Sonnet · strong</p>
+            <p>Scores the PRD out of 100 and calls out strengths and gaps — weak metrics, missing failure cases, unclear rollout.</p>
+            <span className="arch-arrow" aria-hidden="true">→</span>
+          </li>
+          <li className="arch-node arch-output">
+            <span className="arch-step">Output</span>
+            <span className="arch-icon"><Icon name="download" size={22} /></span>
+            <h3>Downloads your team can use</h3>
+            <p>Share-ready files for stakeholders, planning and docs — plus user stories to hand to engineering.</p>
+            <ul className="arch-chips"><li>Word</li><li>Excel</li><li>Markdown</li><li>User stories</li></ul>
+          </li>
+        </ol>
+
+        <p className="arch-loop">
+          <span className="arch-loop-arrow" aria-hidden="true">↩</span>
+          <span><strong>Feedback loop:</strong> Reviewer gaps go back to you — add evidence, fix the weak spots, regenerate and watch the score move.</span>
+        </p>
+
+        <ul className="arch-guardrails" aria-label="Guardrails">
+          <li><Icon name="check" size={14} /> 3 free PRDs in beta</li>
+          <li><Icon name="check" size={14} /> Cost per PRD logged</li>
+          <li><Icon name="check" size={14} /> Assumptions marked</li>
+          <li><Icon name="check" size={14} /> Human verifies before building</li>
+        </ul>
+      </section>
+
+      <section className="showcase" aria-labelledby="showcase-title">
+        <p className="kicker dark">Sample output</p>
+        <h2 id="showcase-title">See what PRDForge generates</h2>
+        <p className="showcase-intro">A sample AI PRD for an <strong>AI Meeting Assistant</strong> — the same example you can run yourself above. Your real PRD is generated from your idea and notes.</p>
+        <div className="sample-grid">
+          <article className="sample-card">
+            <p className="sample-phase">01 · Discover</p>
+            <h3>User problems first</h3>
+            <ul>
+              <li>PMs lose decisions and action items across remote calls.</li>
+              <li>Notes are inconsistent; follow-ups slip for days.</li>
+              <li>AI opportunity: capture, summarise, assign — with evidence.</li>
+            </ul>
+            <p className="sample-essential">Essential: User problems</p>
+          </article>
+          <article className="sample-card">
+            <p className="sample-phase">02 · Design</p>
+            <h3>Features + AI requirements</h3>
+            <ul>
+              <li>Live transcript, decision log, action owners and due dates.</li>
+              <li>Model, data, latency and cost guardrails per feature.</li>
+              <li>Master prompt with variables and safety rules.</li>
+            </ul>
+            <p className="sample-essential">Essentials: Product features · AI requirements</p>
+          </article>
+          <article className="sample-card">
+            <p className="sample-phase">03 · Develop</p>
+            <h3>Metrics + failure scenarios</h3>
+            <ul>
+              <li>Success: actions captured, time saved, weekly active teams.</li>
+              <li>Failure: wrong owner, invented decision, private content leak.</li>
+              <li>Evaluation set and fallbacks before launch.</li>
+            </ul>
+            <p className="sample-essential">Essentials: Success metrics · Failure scenarios</p>
+          </article>
+          <article className="sample-card">
+            <p className="sample-phase">04 · Deploy</p>
+            <h3>Rollout strategy</h3>
+            <ul>
+              <li>Private beta with five PMs, one PRD each.</li>
+              <li>Feedback loop, quality checks, then public launch.</li>
+              <li>Pricing test only after willingness to pay is proven.</li>
+            </ul>
+            <p className="sample-essential">Essential: Rollout strategy</p>
+          </article>
+        </div>
+        <div className="sample-meta">
+          <p className="sample-score"><span>83</span><small>/100 sample<br />Reviewer score</small></p>
+          <p>Reviewer strengths and gaps are listed with every PRD, so you know what to fix before stakeholders ask.</p>
+          <p className="sample-downloads">Download as <strong>Markdown</strong> · <strong>Word</strong> · <strong>Excel</strong></p>
+        </div>
+      </section>
+
+      <section className="workflow" aria-labelledby="workflow-title">
+        <p className="kicker dark">For product managers</p>
+        <h2 id="workflow-title">How it fits a PM's week</h2>
+        <ol className="workflow-steps">
+          <li><strong>Paste your notes</strong><span>Discovery calls, customer notes or a rough idea — evidence stays separate from assumptions.</span></li>
+          <li><strong>Agents draft the AI PRD</strong><span>Discover, Design, Develop and Deploy run in sequence, covering the six essentials.</span></li>
+          <li><strong>Reviewer flags the gaps</strong><span>A score with strengths and gaps, so weak metrics and missing failure cases surface early.</span></li>
+          <li><strong>Download and share</strong><span>Word for stakeholders, Excel for planning, Markdown for your docs.</span></li>
+          <li><strong>Iterate with feedback</strong><span>Bring comments back, regenerate, and watch the reviewer score move.</span></li>
+        </ol>
+        <div className="final-cta">
+          <div>
+            <h3>Forge your first AI PRD</h3>
+            <p>Free beta — 3 PRDs, no card required. AI output can hallucinate; verify before you build.</p>
+          </div>
+          <button type="button" className="cta cta-large" onClick={() => document.getElementById("forge-form")?.scrollIntoView({ behavior: "smooth", block: "center" })}>
+            <Icon name="flame" size={18} /> Generate my PRD
+          </button>
+        </div>
+      </section>
+
+      <footer className="footer">
+        <p><Icon name="flame" size={14} /> PRDForge AI — Discover → Design → Develop → Deploy → Reviewer score.</p>
+        <p>Free beta. AI output can hallucinate; verify before you build.</p>
+      </footer>
     </main>
   );
 }
