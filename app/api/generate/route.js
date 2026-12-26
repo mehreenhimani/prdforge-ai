@@ -3,6 +3,9 @@ import { randomUUID } from "crypto";
 import { generatePrd } from "../../../lib/ai";
 import { getUsage, incrementUsage } from "../../../lib/limit";
 
+// Quality loop (draft + review + up to 2 revisions) can take minutes.
+export const maxDuration = 300;
+
 export async function POST(req) {
   const jar = await cookies();
   let uid = jar.get("prdforge_uid")?.value;
@@ -48,6 +51,18 @@ export async function POST(req) {
     }
     return res;
   } catch (e) {
-    return Response.json({ error: String(e.message || e) }, { status: 500 });
+    // Never show raw parser/provider errors to users. Quota is only
+    // incremented after a successful generation above, so a failure
+    // here has not consumed a free PRD.
+    console.error("[prdforge] generation failed:", String(e.message || e).slice(0, 300));
+    return Response.json(
+      {
+        error: "Generation failed",
+        message:
+          "Sorry — the AI returned an unreadable result and we could not build your PRD. Your free PRD was not used. Please try again; if it keeps happening, shorten the notes and retry.",
+        usage,
+      },
+      { status: 500 }
+    );
   }
 }
