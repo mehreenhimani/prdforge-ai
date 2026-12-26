@@ -83,8 +83,11 @@ function summaryMarkdown(r) {
   let md = `## Executive summary\n\n- **Problem:** ${s.problem || ""}\n- **Solution:** ${s.solution || ""}\n- **Primary metric + baseline:** ${s.primaryMetric || ""}\n- **Timeline:** ${s.timeline || ""}\n- **Top risks:** ${(s.topRisks || []).join("; ")}\n- **Decision needed:** ${s.decisionNeeded || ""}\n\n`;
   return md;
 }
+function hasScore(r) { return typeof r?.reviewer?.score === "number"; }
 function openIssuesOf(r) {
   if (Array.isArray(r.openIssues)) return r.openIssues;
+  // Score unavailable (reviewer failed): its gap is always an open issue.
+  if (r.reviewer && !hasScore(r)) return r.reviewer.gaps || ["Score unavailable — review manually."];
   // Older results: derive from reviewer gaps when a revision was attempted.
   return r.meta?.revision?.attempted ? (r.reviewer?.gaps || []) : [];
 }
@@ -104,7 +107,9 @@ function toMarkdown(r) {
     }
   }
   if (r.sections) for (const s of r.sections) md += `## ${s.heading}\n\n${s.body}\n\n`;
-  if (r.reviewer) md += `## Reviewer score: ${r.reviewer.score}/100\n\nStrengths: ${(r.reviewer.strengths || []).join("; ")}\n\nGaps: ${(r.reviewer.gaps || []).join("; ")}\n`;
+  if (r.reviewer) md += hasScore(r)
+    ? `## Reviewer score: ${r.reviewer.score}/100\n\nStrengths: ${(r.reviewer.strengths || []).join("; ")}\n\nGaps: ${(r.reviewer.gaps || []).join("; ")}\n`
+    : `## Reviewer score: unavailable — review manually\n\nGaps: ${(r.reviewer.gaps || []).join("; ")}\n`;
   return md;
 }
 function escapeHtml(x) { return String(x ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"); }
@@ -125,7 +130,7 @@ function toTableHtml(r) {
     h += "</table>";
   }
   if (r.sections) for (const s of r.sections) h += `<h2>${escapeHtml(s.heading)}</h2><p>${cellHtml(s.body)}</p>`;
-  if (r.reviewer) h += `<h2>Reviewer score: ${r.reviewer.score}/100</h2>`;
+  if (r.reviewer) h += hasScore(r) ? `<h2>Reviewer score: ${r.reviewer.score}/100</h2>` : `<h2>Reviewer score: unavailable — review manually</h2>`;
   return h + "</body></html>";
 }
 function download(name, content, type) {
@@ -152,7 +157,7 @@ export default function Home() {
   // server confirms a revision started (with the draft score).
   const [serverStage, setServerStage] = useState(null);
   const resultRef = useRef(null);
-  const AGENT_FOR_STAGE = { discovery: 0, writer: 2, reviewer: 4, "writer-patch": 2, "writer-patch-2": 2, "writer-revision": 2, "writer-revision-2": 2, "reviewer-final": 4, "reviewer-final-2": 4, done: 4 };
+  const AGENT_FOR_STAGE = { discovery: 0, writer: 2, reviewer: 4, "reviewer-retry": 4, "writer-patch": 2, "writer-patch-2": 2, "writer-revision": 2, "writer-revision-2": 2, "reviewer-final": 4, "reviewer-final-retry": 4, "reviewer-final-2": 4, "reviewer-final-2-retry": 4, done: 4 };
   const stage = !busy ? null
     : serverStage
       ? { label: serverStage.label, agent: AGENT_FOR_STAGE[serverStage.stage] ?? 0 }
@@ -343,12 +348,14 @@ export default function Home() {
           <p className="kicker dark">Your forged PRD</p>
           <h2 id="result-title">{result.title}</h2>
           {result.demo && <p className="result-note">Demo mode: sample content, no AI cost. Add an Anthropic (Claude) API key to generate real content.</p>}
-          {result.meta && !result.demo && <p className="result-note">Hybrid routing: {result.meta.routing.map((r) => `${r.stage} (${r.tier}: ${r.model})`).join(" → ")} · {result.meta.usage.totalTokens.toLocaleString()} tokens · est. ${result.meta.usage.estimatedCostUsd.toFixed(4)}{result.meta.revision?.succeeded ? ` · ${result.meta.revision.method === "patch" ? "Patch-revised" : "Auto-revised"}${result.meta.revision.attempts > 1 ? ` ${result.meta.revision.attempts} times` : " once"}${result.meta.revision.patchesApplied ? ` (${result.meta.revision.patchesApplied} row${result.meta.revision.patchesApplied === 1 ? "" : "s"} patched)` : ""}: ${result.meta.revision.initialScore} → ${result.meta.revision.finalScore}/100${result.meta.revision.rescoreFailed ? " (re-score unavailable, previous score shown)" : ""}` : result.meta.revision?.attempted ? " · Revision attempted but not kept — see open issues below" : ""}</p>}
+          {result.meta && !result.demo && <p className="result-note">Hybrid routing: {result.meta.routing.map((r) => `${r.stage} (${r.tier}: ${r.model})`).join(" → ")} · {result.meta.usage.totalTokens.toLocaleString()} tokens · est. ${result.meta.usage.estimatedCostUsd.toFixed(4)}{result.meta.revision?.succeeded ? ` · ${result.meta.revision.method === "patch" ? "Patch-revised" : "Auto-revised"}${result.meta.revision.attempts > 1 ? ` ${result.meta.revision.attempts} times` : " once"}${result.meta.revision.patchesApplied ? ` (${result.meta.revision.patchesApplied} row${result.meta.revision.patchesApplied === 1 ? "" : "s"} patched)` : ""}${typeof result.meta.revision.initialScore === "number" && typeof result.meta.revision.finalScore === "number" ? `: ${result.meta.revision.initialScore} → ${result.meta.revision.finalScore}/100` : ""}${result.meta.revision.rescoreFailed ? " (re-score unavailable, previous score shown)" : ""}` : result.meta.revision?.attempted ? " · Revision attempted but not kept — see open issues below" : ""}</p>}
           {result.meta?.revision?.succeeded && result.demo && <p className="result-note">Demo simulates the quality loop: draft {result.meta.revision.initialScore}/100 → targeted patch revision → {result.meta.revision.finalScore}/100.</p>}
           {openIssuesOf(result).length > 0 && (
             <div className="open-issues" role="alert">
               <h3>⚠ This PRD has {openIssuesOf(result).length} open issue{openIssuesOf(result).length === 1 ? "" : "s"}</h3>
-              <p>{result.meta?.revision?.attempted && !result.meta?.revision?.succeeded
+              <p>{!hasScore(result)
+                ? "The Reviewer could not score this PRD, so it has not been quality-checked. Review it manually before building — or regenerate."
+                : result.meta?.revision?.attempted && !result.meta?.revision?.succeeded
                 ? "The automatic revision could not fix these Reviewer gaps, so the best draft is shown unchanged. Fix them before building — or add evidence and regenerate."
                 : "These Reviewer gaps still remain in the PRD below. Fix them before building — or add evidence and regenerate."}</p>
               <ol>{openIssuesOf(result).map((g, i) => <li key={i}>{g}</li>)}</ol>
@@ -384,7 +391,9 @@ export default function Home() {
           {result.sections?.map((s) => <div key={s.heading} className="result-section"><h3>{s.heading}</h3><p>{s.body}</p></div>)}
           {result.reviewer && (
             <div className="reviewer">
-              <p className="reviewer-score"><span>{result.reviewer.score}</span><small>/100<br />Reviewer score</small></p>
+              {hasScore(result)
+                ? <p className="reviewer-score"><span>{result.reviewer.score}</span><small>/100<br />Reviewer score</small></p>
+                : <p className="reviewer-score reviewer-unavailable"><span>—</span><small>Score unavailable<br />review manually</small></p>}
               <div>
                 <p><strong>Strengths</strong></p>
                 <ul className="reviewer-list">{(result.reviewer.strengths || []).map((x, i) => <li key={i}>{x}</li>)}</ul>

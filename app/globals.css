@@ -172,6 +172,8 @@ tbody tr:nth-child(even) { background: #faf6ec; }
 .reviewer-score { display: flex; align-items: center; gap: 10px; margin: 0; }
 .reviewer-score span { font-family: var(--serif); font-size: 56px; font-weight: 700; color: var(--ember); line-height: 1; }
 .reviewer-score small { font-weight: 800; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); line-height: 1.5; }
+.reviewer-unavailable span { color: var(--muted); }
+.reviewer-unavailable small { color: #b91c1c; }
 .reviewer p { line-height: 1.6; color: #3a332a; }
 
 /* ---------- Features / footer ---------- */
