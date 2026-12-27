@@ -190,6 +190,13 @@ export default function Home() {
     document.getElementById("forge-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
+  const [checkoutMsg,setCheckoutMsg]=useState("");
+  async function buyTestCredit(){
+    setCheckoutMsg("Opening Stripe TEST checkout…");
+    try{const r=await fetch("/api/checkout",{method:"POST"});const d=await r.json();
+      if(d.url){location.href=d.url;}else setCheckoutMsg(d.message||d.error||"Stripe test mode not configured yet.");
+    }catch{setCheckoutMsg("Network error opening Stripe TEST checkout.");}
+  }
   async function generate() {
     setBusy(true); setError(""); setResult(null); setServerStage(null);
     try {
@@ -252,7 +259,7 @@ export default function Home() {
       <div className="hero">
         <header className="topbar">
           <p className="eyebrow"><Icon name="flame" size={16} /> PRDForge AI</p>
-          <p className="usage-pill">{usage ? `${usage.remaining} of ${usage.limit} free PRDs left` : "Free beta · 3 PRDs"}</p>
+          <p className="usage-pill">{usage ? `${usage.remaining} of ${usage.limit} free PRDs left${usage.credits?` · ${usage.credits} test credit${usage.credits===1?"":"s"}`:""}` : "Free beta · 3 PRDs"}</p>
         </header>
 
         <h1>AI Product Requirements Document (PRD), <em>forged</em> from your idea.</h1>
@@ -340,7 +347,7 @@ export default function Home() {
           </div>
           {busy && <p className="fineprint" aria-live="polite">Usually 75–150 seconds with the quality loop. The stage above is reported live by the server as each agent runs. Please keep this tab open — your PRD will appear below and scroll into view.</p>}
           {error && <p className="err" role="alert">{error}</p>}
-          <p className="fineprint">Quality loop: if the Reviewer scores a draft below 90, a targeted patch revision rewrites only the flagged rows and the Reviewer re-scores; any gaps that remain are shown as open issues at the top of your PRD. AI output can still hallucinate — verify metrics, market claims and legal points before use. Freemium beta: 3 free PRDs, no card. Premium coming soon at €3 per PRD or €9 per month (fair-use limit: 30 PRDs/month on the monthly plan).</p>
+          <p className="fineprint">Quality loop: if the Reviewer scores a draft below 90, a targeted patch revision rewrites only the flagged rows and the Reviewer re-scores; any gaps that remain are shown as open issues at the top of your PRD. AI output can still hallucinate — verify metrics, market claims and legal points before use. Freemium beta: 3 free PRDs, no card. Stripe TEST checkout €3 per PRD credit (no real charge); live premium planned €3/PRD or €9/month (fair-use limit: 30 PRDs/month on the monthly plan).</p>
         </section>
 
         <div className="examples" aria-label="Example ideas">
@@ -606,6 +613,14 @@ export default function Home() {
             <Icon name="flame" size={18} /> Generate my PRD
           </button>
         </div>
+      </section>
+
+      <section className="workflow" aria-labelledby="pricing-title">
+        <p className="kicker dark">Pricing — Stripe TEST mode</p>
+        <h2 id="pricing-title">€3 per PRD credit (test checkout)</h2>
+        <p><strong>TEST MODE only:</strong> Stripe test card 4242 4242 4242 4242, no real charge. Test payments are <strong>not paid customers or revenue</strong>. Live charging needs German legal/tax checks, login and persistent credits first. Planned live pricing: €3/PRD or €9/month (fair-use 30/month).</p>
+        <button type="button" className="cta cta-large" onClick={buyTestCredit}>Buy 1 PRD credit — €3 TEST</button>
+        {checkoutMsg && <p role="status">{checkoutMsg}</p>}
       </section>
 
       <footer className="footer">
