@@ -6,7 +6,7 @@ import {
   usageFromUsed,
   usageCookieHeader,
   reserveDailyGeneration,
-  makeCompletionToken,
+  makeCompletionToken, CREDIT_COOKIE, parseCreditCookie, creditCookieHeader,
 } from "../../../lib/limit";
 
 // Quality loop (draft + review + up to 2 revisions) can take minutes.
@@ -21,13 +21,16 @@ const FAILURE_MESSAGE =
 export async function POST(req) {
   const jar = await cookies();
   const used = parseUsageCookie(jar.get(USAGE_COOKIE)?.value);
-  const usage = usageFromUsed(used);
-  if (usage.remaining <= 0) {
+  const creditState = parseCreditCookie(jar.get(CREDIT_COOKIE)?.value);
+  const credits = creditState.credits;
+  const usage = { ...usageFromUsed(used), credits, testCredits: credits };
+  const useCredit = usage.remaining <= 0 && credits > 0;
+  if (usage.remaining <= 0 && !useCredit) {
     return Response.json(
       {
         error: "Free beta limit reached",
         message:
-          "You have used your 3 free PRDs. PRDForge is freemium — premium is coming soon at €3 per PRD or €9 per month (fair-use limit: 30 PRDs/month).",
+          "You have used your 3 free PRDs. Buy 1 PRD credit for €3 in Stripe TEST mode below (no real charge), or wait for live premium.",
         usage,
       },
       { status: 402 }
@@ -72,9 +75,12 @@ export async function POST(req) {
       const result = await generatePrd(cleanInput);
       // Increment ONLY on success; signed cookie is the single source of
       // truth for both enforcement and the UI counter.
-      const after = usageFromUsed(used + 1);
+      const nextUsed = useCredit ? used : used + 1;
+      const nextCredits = useCredit ? credits - 1 : credits;
+      const after = { ...usageFromUsed(nextUsed), credits: nextCredits, testCredits: nextCredits };
       const res = Response.json({ result, usage: after });
-      res.headers.append("Set-Cookie", usageCookieHeader(used + 1));
+      res.headers.append("Set-Cookie", usageCookieHeader(nextUsed));
+      if (useCredit) res.headers.append("Set-Cookie", creditCookieHeader({ credits: nextCredits, sessions: creditState.sessions }));
       return res;
     } catch (e) {
       // Never show raw parser/provider errors to users. Quota is only
@@ -102,8 +108,8 @@ export async function POST(req) {
         const result = await generatePrd(cleanInput, (stageEvent) => send("stage", stageEvent));
         send("result", {
           result,
-          usage: usageFromUsed(used + 1),
-          completionToken: makeCompletionToken(used + 1),
+          usage: { ...usageFromUsed(useCredit ? used : used + 1), credits: useCredit ? credits - 1 : credits, testCredits: useCredit ? credits - 1 : credits },
+          completionToken: makeCompletionToken(useCredit ? used : used + 1, useCredit ? credits - 1 : credits),
         });
       } catch (e) {
         console.error("[prdforge] generation failed:", String(e.message || e).slice(0, 300));
