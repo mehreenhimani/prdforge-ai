@@ -258,13 +258,13 @@ export default function Home() {
     <main>
       <div className="hero">
         <header className="topbar">
-          <p className="eyebrow"><Icon name="flame" size={16} /> PRDForge AI</p>
+          <p className="eyebrow"><Icon name="flame" size={16} /> PRDForge AI · B2B SaaS · Public beta</p>
           <p className="usage-pill">{usage ? `${usage.remaining} of ${usage.limit} free PRDs left${usage.credits?` · ${usage.credits} test credit${usage.credits===1?"":"s"}`:""}` : "Free beta · 3 PRDs"}</p>
         </header>
 
         <h1>AI Product Requirements Document (PRD), <em>forged</em> from your idea.</h1>
         <p className="intro">
-          Think like an AI Product Manager, not just someone prompting a model. A multi-agent forge runs{" "}
+          A 0-to-1 B2B SaaS (software-as-a-service) platform for product managers and product teams. Think like an AI Product Manager, not just someone prompting a model. A multi-agent forge runs{" "}
           <strong>Discover → Design → Develop → Deploy</strong>, then a Reviewer scores the gaps — and you download a PRD your team can actually build from.
         </p>
 
@@ -607,7 +607,7 @@ export default function Home() {
         <div className="final-cta">
           <div>
             <h3>Forge your first AI PRD</h3>
-            <p>Freemium beta — 3 free PRDs, no card required. Premium coming soon: €3 per PRD or €9/month (fair-use limit: 30 PRDs/month). AI output can hallucinate; verify before you build.</p>
+            <p>Freemium SaaS beta — 3 free PRDs, no card required. Premium coming soon: €3 per PRD or €9/month (fair-use limit: 30 PRDs/month). Stripe checkout is in test mode during beta — no real charge, no paying users yet. AI output can hallucinate; verify before you build.</p>
           </div>
           <button type="button" className="cta cta-large" onClick={() => document.getElementById("forge-form")?.scrollIntoView({ behavior: "smooth", block: "center" })}>
             <Icon name="flame" size={18} /> Generate my PRD
@@ -625,7 +625,7 @@ export default function Home() {
 
       <footer className="footer">
         <p><Icon name="flame" size={14} /> PRDForge AI — Discover → Design → Develop → Deploy → Reviewer score.</p>
-        <p>Freemium beta · 3 free PRDs · Premium coming soon (€3 per PRD or €9/month, fair-use limit 30 PRDs/month). AI output can hallucinate; verify before you build.</p>
+        <p>PRDForge AI is a 0-to-1 B2B SaaS product in public beta · Freemium: 3 free PRDs · Premium coming soon (€3 per PRD or €9/month, fair-use limit 30 PRDs/month) · Stripe test checkout only, no paying users yet. AI output can hallucinate; verify before you build.</p>
         <p className="privacy-note"><strong>Privacy, in plain English:</strong> this is a beta by Mehreen Himani. Your idea and notes are sent to the Anthropic (Claude) API only to generate your PRD, under Anthropic's API terms. This app does not save your idea, notes or generated PRD in a database, files or browser storage after the response — download your PRD to keep it. Server logs record only stage, tokens, latency and estimated cost, never your content. We do not sell your data. Please do not paste secrets, passwords or personal data. One cookie (kept up to 1 year) counts your 3 free PRDs; deleting it resets the count. Questions: <a href="https://github.com/mehreenhimani" target="_blank" rel="noreferrer">github.com/mehreenhimani</a>. Before any charging in Germany, a full Impressum, privacy notice and consumer terms will be checked and published — this beta note is not a substitute.</p>
       </footer>
     </main>

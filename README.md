@@ -1,10 +1,10 @@
-# PRDForge AI — Multi-Agent AI PRD Generator
+# PRDForge AI — 0-to-1 B2B SaaS Multi-Agent AI PRD Platform
 
 **Live beta:** https://prdforge-ai-gamma.vercel.app  
 **Built by:** Mehreen Himani, Senior AI Product Manager, Stuttgart  
-**Status:** Public beta. Freemium pricing hypothesis €3/PRD, €9/month. No paying users claimed yet.
+**Status:** 0-to-1 B2B SaaS (software-as-a-service) product in live public beta, pre-revenue. Freemium model: 3 free PRDs, pricing hypothesis €3/PRD, €9/month; Stripe Checkout verified in test mode (no real charge). No paying users or revenue claimed yet.
 
-PRDForge AI turns a product idea or pasted notes into a structured, downloadable PRD. It was built to close a gap in generic PRD generators: AI products need discovery, model/evaluation design, failure scenarios and rollout metrics — not only features and user stories.
+PRDForge AI is a hosted B2B SaaS platform for product managers and product teams, built 0-to-1 from product discovery and competitor analysis through positioning, specification, multi-agent build, evaluation and deployment to public beta and freemium monetisation design. It turns a product idea or pasted notes into a structured, downloadable PRD. It was built to close a gap in generic PRD generators: AI products need discovery, model/evaluation design, failure scenarios and rollout metrics — not only features and user stories.
 
 ## What it generates
 
@@ -86,7 +86,7 @@ Without `ANTHROPIC_API_KEY`, demo/mock mode runs with sample content and no API 
 1. Collect PM beta reviews: score, gaps, willingness to pay.
 2. Login and persistent usage store — close the cookie-reset limit.
 3. German business/tax check, Impressum, privacy notice and consumer terms.
-4. Stripe checkout in test mode, then live: €3/PRD, €9/month fair-use 30 PRDs/month.
+4. Stripe Checkout verified in test mode (€3 test checkout, +1 credit unlocked server-side, no real charge); live charging only after login/persistent credits and German legal/tax setup: €3/PRD, €9/month fair-use 30 PRDs/month. Login, teams/roles and multi-tenancy are the remaining steps from SaaS beta to full SaaS.
 5. Analytics for activation, exports, conversion and cost per PRD.
 6. Public launch only after paying-user proof; App Store wrapper after web payment works.
 

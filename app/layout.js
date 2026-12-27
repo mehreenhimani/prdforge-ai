@@ -1,9 +1,9 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "PRDForge AI — AI PRD Generator",
+  title: "PRDForge AI — B2B SaaS AI PRD Platform (Public Beta)",
   description:
-    "Think like an AI Product Manager, not just someone prompting a model. Discover, Design, Develop, Deploy.",
+    "0-to-1 B2B SaaS multi-agent platform for product managers: Discover, Design, Develop, Deploy — freemium public beta, Stripe test checkout, no paying users yet.",
 };
 
 export default function RootLayout({ children }) {
