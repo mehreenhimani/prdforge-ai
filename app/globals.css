@@ -400,3 +400,18 @@ td { overflow-wrap: anywhere; }
   .exec-grid { grid-template-columns: 1fr; }
   .open-issues, .exec-summary { padding: 14px 16px; }
 }
+
+/* Decision pack (PM review 27 Dec 2026) */
+.decision-pack{margin:18px 0 6px;border:1px solid rgba(234,88,12,.45);background:#fffdf7;border-radius:16px;padding:20px 22px}
+.decision-pack>h3{font-family:var(--serif);font-size:22px;margin:0 0 6px}
+.decision-intro,.decision-note{color:var(--muted);line-height:1.6;font-size:14px}
+.decision-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.decision-card{border-radius:14px;padding:16px;border:1px solid #e3dac8;background:#fff}
+.evidence-card{border-top:5px solid #15803d}.assumption-card{border-top:5px solid #d97706}
+.decision-card h4,.decision-subhead{margin:0 0 10px;font-size:16px}.decision-subhead{margin-top:22px}
+.decision-card ul{margin:0;padding-left:18px;line-height:1.55}.decision-card li{margin:10px 0;overflow-wrap:break-word}
+.decision-card li span,.acceptance-list span,.acceptance-list small{display:block;color:var(--muted);font-size:13px;line-height:1.55;margin-top:3px}
+.acceptance-list{line-height:1.6;padding-left:22px}.acceptance-list li{margin:12px 0;overflow-wrap:break-word}
+.score-rubric{margin-top:14px;background:rgba(255,255,255,.65);border:1px solid rgba(234,88,12,.35);border-radius:12px;padding:12px 14px;line-height:1.6}
+.score-rubric summary{cursor:pointer;font-weight:800}.score-rubric ul{padding-left:20px}
+@media(max-width:700px){.decision-grid{grid-template-columns:1fr}.decision-pack{padding:14px 16px}.decision-pack .table-wrap{overflow-x:auto}}

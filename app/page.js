@@ -5,7 +5,7 @@ const ESSENTIALS = [
   { name: "User problems", phase: "Discover", text: "Whose pain, how often, and what it costs today." },
   { name: "Product features", phase: "Design", text: "The smallest lovable feature set, in priority order." },
   { name: "Success metrics", phase: "Develop", text: "Leading and lagging signals that prove value." },
-  { name: "AI requirements", phase: "Design", text: "Model, data, prompts, latency and cost guardrails." },
+  { name: "AI requirements", phase: "Develop", text: "Model, data, prompts, latency and cost guardrails." },
   { name: "Failure scenarios", phase: "Develop", text: "Hallucinations, edge cases and safe fallbacks." },
   { name: "Rollout strategy", phase: "Deploy", text: "Beta, feedback loops, launch and pricing path." },
 ];
@@ -91,6 +91,15 @@ function openIssuesOf(r) {
   // Older results: derive from reviewer gaps when a revision was attempted.
   return r.meta?.revision?.attempted ? (r.reviewer?.gaps || []) : [];
 }
+function decisionMarkdown(r) {
+  const d = r.decisionPack; if (!d) return "";
+  let md = `## Evidence vs assumptions\n\n### Evidence (reported in input, not independently verified)\n${(d.evidence||[]).map(x=>`- ${x.claim} — Source: ${x.source}; ${x.status}`).join("\n")}\n\n### Assumptions to validate\n${(d.assumptions||[]).map(x=>`- ${x.claim}\n  - Validate: ${x.validation} Owner: ${x.owner}.`).join("\n")}\n\n`;
+  md += `## Traceability: problem → feature → metric → acceptance\n\n| ID | User problem | Feature | Success metric | Acceptance | Status |\n|---|---|---|---|---|---|\n${(d.traceability||[]).map(x=>`| ${x.id} | ${String(x.problem).replaceAll("|","/")} | ${String(x.feature).replaceAll("|","/")} | ${String(x.metric).replaceAll("|","/")} | ${x.acceptanceId} | ${x.status} |`).join("\n")}\n\n`;
+  md += `## Testable acceptance criteria\n\n${(d.acceptanceCriteria||[]).map(x=>`- **${x.id} (${x.feature})** ${x.criterion} [${x.measurable?"measurable":"add numeric threshold"}; ${x.source}]`).join("\n")}\n\n${d.acceptanceQuality?.note||""}\n\n`;
+  const q=d.scoreRubric;
+  if(q) md += `## How the Reviewer score is calculated\n\n${q.method}\n\n${q.categories.map(x=>`- **${x.name}:** ${x.checks}`).join("\n")}\n\nHard caps:\n${q.caps.map(x=>`- ${x}`).join("\n")}\n\n${q.interpretation}\n\n${q.validation}\n\n`;
+  return md;
+}
 function toMarkdown(r) {
   let md = `# ${r.title || "PRD"}\n\n`;
   const issues = openIssuesOf(r);
@@ -98,6 +107,7 @@ function toMarkdown(r) {
     md += `> **⚠ This PRD has ${issues.length} open issue${issues.length === 1 ? "" : "s"}** — the Reviewer gaps below were not fully fixed. Read them before building.\n>\n${issues.map((g) => `> - ${g}`).join("\n")}\n\n`;
   }
   md += summaryMarkdown(r);
+  md += decisionMarkdown(r);
   if (r.phases) {
     md += `## Six essentials\n${ESSENTIALS.map((e) => `- [x] ${e.name}`).join("\n")}\n\n`;
     for (const p of r.phases) {
@@ -124,6 +134,7 @@ function toTableHtml(r) {
     const s = r.summary;
     h += `<h2>Executive summary</h2><ul><li><strong>Problem:</strong> ${cellHtml(s.problem)}</li><li><strong>Solution:</strong> ${cellHtml(s.solution)}</li><li><strong>Primary metric + baseline:</strong> ${cellHtml(s.primaryMetric)}</li><li><strong>Timeline:</strong> ${cellHtml(s.timeline)}</li><li><strong>Top risks:</strong> ${cellHtml((s.topRisks || []).join("; "))}</li><li><strong>Decision needed:</strong> ${cellHtml(s.decisionNeeded)}</li></ul>`;
   }
+  if (r.decisionPack) { const d=r.decisionPack; h += `<h2>Evidence vs assumptions</h2><h3>Evidence</h3><ul>${(d.evidence||[]).map(x=>`<li>${cellHtml(x.claim)} — ${cellHtml(x.source)}; ${cellHtml(x.status)}</li>`).join("")}</ul><h3>Assumptions to validate</h3><ul>${(d.assumptions||[]).map(x=>`<li>${cellHtml(x.claim)}<br>Validate: ${cellHtml(x.validation)} Owner: ${cellHtml(x.owner)}</li>`).join("")}</ul><h2>Traceability</h2><table border="1" cellspacing="0" cellpadding="6"><tr><th>ID</th><th>Problem</th><th>Feature</th><th>Metric</th><th>Acceptance</th><th>Status</th></tr>${(d.traceability||[]).map(x=>`<tr><td>${cellHtml(x.id)}</td><td>${cellHtml(x.problem)}</td><td>${cellHtml(x.feature)}</td><td>${cellHtml(x.metric)}</td><td>${cellHtml(x.acceptanceId)}</td><td>${cellHtml(x.status)}</td></tr>`).join("")}</table><h2>Acceptance criteria</h2><ul>${(d.acceptanceCriteria||[]).map(x=>`<li><strong>${cellHtml(x.id)}</strong> ${cellHtml(x.criterion)}</li>`).join("")}</ul><h2>How the Reviewer score is calculated</h2><p>${cellHtml(d.scoreRubric?.method)}</p><ul>${(d.scoreRubric?.caps||[]).map(x=>`<li>${cellHtml(x)}</li>`).join("")}</ul><p>${cellHtml(d.scoreRubric?.validation)}</p>`; }
   if (r.phases) for (const p of r.phases) {
     h += `<h2>${p.phase}</h2><table border="1" cellspacing="0" cellpadding="6"><tr><th>Theme</th><th>Topic</th><th>Key Question</th><th>Your Response</th></tr>`;
     for (const row of p.rows) h += `<tr><td>${cellHtml(row.theme)}</td><td>${cellHtml(row.topic)}</td><td>${cellHtml(row.question)}</td><td>${cellHtml(row.response)}</td></tr>`;
@@ -374,6 +385,21 @@ export default function Home() {
               </div>
             </div>
           )}
+          {result.decisionPack && (
+            <div className="decision-pack" aria-label="Evidence, traceability and acceptance criteria">
+              <h3>Decision pack — evidence, traceability, testability</h3>
+              <p className="decision-intro">PRDForge is a quality and decision-support tool, not only a document generator. Check evidence before you build; assumptions are never upgraded into facts.</p>
+              <div className="decision-grid">
+                <div className="decision-card evidence-card"><h4>✓ Evidence</h4><p className="decision-note">Reported in your input — not independently verified.</p><ul>{result.decisionPack.evidence.map((x,i)=><li key={i}><strong>{x.claim}</strong><span>{x.source} · {x.status}</span></li>)}</ul></div>
+                <div className="decision-card assumption-card"><h4>⚠ Assumptions to validate</h4><ul>{result.decisionPack.assumptions.map((x,i)=><li key={i}><strong>{x.claim}</strong><span>Validate: {x.validation} Owner: {x.owner}.</span></li>)}</ul></div>
+              </div>
+              <h4 className="decision-subhead">Traceability: problem → feature → metric → acceptance</h4>
+              <div className="table-wrap"><table><thead><tr><th>ID</th><th>User problem</th><th>Feature</th><th>Success metric</th><th>Acceptance</th><th>Status</th></tr></thead><tbody>{result.decisionPack.traceability.map(x=><tr key={x.id}><td>{x.id}</td><td>{x.problem}</td><td>{x.feature}</td><td>{x.metric}</td><td>{x.acceptanceId}</td><td>{x.status}</td></tr>)}</tbody></table></div>
+              <h4 className="decision-subhead">Testable acceptance criteria</h4>
+              <p className="decision-note">{result.decisionPack.acceptanceQuality.measurable}/{result.decisionPack.acceptanceQuality.total} measurable. {result.decisionPack.acceptanceQuality.note}</p>
+              <ol className="acceptance-list">{result.decisionPack.acceptanceCriteria.map(x=><li key={x.id}><strong>{x.id} · {x.feature}</strong><span>{x.criterion}</span><small>{x.measurable?"Measurable":"Add numeric threshold"} · {x.source}</small></li>)}</ol>
+            </div>
+          )}
           <div className="download-row">
             <button type="button" className="download-pill" onClick={() => download("prdforge-prd.md", toMarkdown(result), "text/markdown")}><Icon name="download" size={15} /> Markdown</button>
             <button type="button" className="download-pill" onClick={() => download("prdforge-prd.doc", toTableHtml(result), "application/msword")}><Icon name="download" size={15} /> Word</button>
@@ -399,6 +425,7 @@ export default function Home() {
                 <ul className="reviewer-list">{(result.reviewer.strengths || []).map((x, i) => <li key={i}>{x}</li>)}</ul>
                 <p><strong>Gaps to fix</strong></p>
                 <ul className="reviewer-list">{(result.reviewer.gaps || []).map((x, i) => <li key={i}>{x}</li>)}</ul>
+                {result.decisionPack?.scoreRubric && <details className="score-rubric"><summary>How is this score calculated? Is 90/100 proof it is correct?</summary><p>{result.decisionPack.scoreRubric.method}</p><ul>{result.decisionPack.scoreRubric.categories.map(x=><li key={x.name}><strong>{x.name}:</strong> {x.checks}</li>)}</ul><p><strong>Hard caps</strong></p><ul>{result.decisionPack.scoreRubric.caps.map(x=><li key={x}>{x}</li>)}</ul><p>{result.decisionPack.scoreRubric.interpretation}</p><p>{result.decisionPack.scoreRubric.validation}</p></details>}
               </div>
             </div>
           )}
@@ -413,8 +440,8 @@ export default function Home() {
         </article>
         <article className="feature-card">
           <span className="feature-icon"><Icon name="shield" /></span>
-          <h2>Reviewer-scored</h2>
-          <p>Every PRD is checked against the six essentials, with strengths and gaps called out before your stakeholders find them.</p>
+          <h2>Decision-support, reviewer-scored</h2>
+          <p>Evidence vs assumptions, problem→feature→metric traceability, testable acceptance criteria and a transparent score rubric — checked before stakeholders find the gaps.</p>
         </article>
         <article className="feature-card">
           <span className="feature-icon"><Icon name="download" /></span>
@@ -506,23 +533,24 @@ export default function Home() {
           </article>
           <article className="sample-card">
             <p className="sample-phase">02 · Design</p>
-            <h3>Features + AI requirements</h3>
+            <h3>Product features</h3>
             <ul>
               <li>Live transcript, decision log, action owners and due dates.</li>
-              <li>Model, data, latency and cost guardrails per feature.</li>
+              <li>Smallest lovable feature set, in priority order.</li>
               <li>Master prompt with variables and safety rules.</li>
             </ul>
-            <p className="sample-essential">Essentials: Product features · AI requirements</p>
+            <p className="sample-essential">Essential: Product features</p>
           </article>
           <article className="sample-card">
             <p className="sample-phase">03 · Develop</p>
-            <h3>Metrics + failure scenarios</h3>
+            <h3>AI requirements + metrics + failures</h3>
             <ul>
+              <li>Model, data, latency and cost guardrails per feature.</li>
               <li>Success: actions captured, time saved, weekly active teams.</li>
               <li>Failure: wrong owner, invented decision, private content leak.</li>
               <li>Evaluation set and fallbacks before launch.</li>
             </ul>
-            <p className="sample-essential">Essentials: Success metrics · Failure scenarios</p>
+            <p className="sample-essential">Essentials: AI requirements · Success metrics · Failure scenarios</p>
           </article>
           <article className="sample-card">
             <p className="sample-phase">04 · Deploy</p>
