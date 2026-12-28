@@ -13,7 +13,7 @@ import {
 export const maxDuration = 300;
 
 const DAILY_CAP_MESSAGE =
-  "PRDForge has reached today's beta generation limit, so no new PRDs can be generated right now. Please try again tomorrow. This daily cap protects the beta budget; premium (€3 per PRD or €9 per month, fair-use limit 30 PRDs/month) is coming soon.";
+  "PRDForge has reached today's beta generation limit, so no new PRDs can be generated right now. Please try again tomorrow. This daily cap protects the beta budget; premium (€3 per PRD or €9 per month, fair-use limit 15 PRDs/month) is coming soon.";
 
 const FAILURE_MESSAGE =
   "Sorry — the AI returned an unreadable result and we could not build your PRD. Your free PRD was not used. Please try again; if it keeps happening, shorten the notes and retry.";
@@ -63,7 +63,9 @@ export async function POST(req) {
     idea: input.idea || "",
     audience: input.audience || "",
     industry: input.industry || "",
-    notes: input.notes || "",
+    notes: String(input.notes || "").slice(0, 20000),
+    length: input.length === "short" ? "short" : "standard",
+    template: String(input.template || "").slice(0, 12000),
   };
 
   const wantsStream =
