@@ -102,11 +102,12 @@ function decisionMarkdown(r) {
 }
 function toMarkdown(r) {
   let md = `# ${r.title || "PRD"}\n\n`;
+  if (r.reviewer) md += hasScore(r) ? `**Reviewer score: ${r.reviewer.score}/100**\n\n` : `**Reviewer score: unavailable — review manually**\n\n`;
+  md += summaryMarkdown(r);
   const issues = openIssuesOf(r);
   if (issues.length) {
-    md += `> **⚠ This PRD has ${issues.length} open issue${issues.length === 1 ? "" : "s"}** — the Reviewer gaps below were not fully fixed. Read them before building.\n>\n${issues.map((g) => `> - ${g}`).join("\n")}\n\n`;
+    md += `## Open issues to fix (${issues.length})\n\n${issues.map((g) => `- ${g}`).join("\n")}\n\n`;
   }
-  md += summaryMarkdown(r);
   md += decisionMarkdown(r);
   if (r.phases) {
     md += `## Six essentials\n${ESSENTIALS.map((e) => `- [x] ${e.name}`).join("\n")}\n\n`;
@@ -126,14 +127,13 @@ function escapeHtml(x) { return String(x ?? "").replaceAll("&", "&amp;").replace
 function cellHtml(x) { return escapeHtml(x).replaceAll("\n", "<br>"); }
 function toTableHtml(r) {
   let h = `<html><head><meta charset="utf-8"></head><body><h1>${escapeHtml(r.title || "PRD")}</h1>`;
-  const issues = openIssuesOf(r);
-  if (issues.length) {
-    h += `<div style="border:2px solid #b91c1c;background:#fef2f2;padding:12px 16px"><strong>⚠ This PRD has ${issues.length} open issue${issues.length === 1 ? "" : "s"}</strong><ul>${issues.map((g) => `<li>${escapeHtml(g)}</li>`).join("")}</ul></div>`;
-  }
+  if (r.reviewer) h += hasScore(r) ? `<p><strong>Reviewer score: ${r.reviewer.score}/100</strong></p>` : `<p><strong>Reviewer score: unavailable — review manually</strong></p>`;
   if (r.summary) {
     const s = r.summary;
     h += `<h2>Executive summary</h2><ul><li><strong>Problem:</strong> ${cellHtml(s.problem)}</li><li><strong>Solution:</strong> ${cellHtml(s.solution)}</li><li><strong>Primary metric + baseline:</strong> ${cellHtml(s.primaryMetric)}</li><li><strong>Timeline:</strong> ${cellHtml(s.timeline)}</li><li><strong>Top risks:</strong> ${cellHtml((s.topRisks || []).join("; "))}</li><li><strong>Decision needed:</strong> ${cellHtml(s.decisionNeeded)}</li></ul>`;
   }
+  const issues = openIssuesOf(r);
+  if (issues.length) h += `<div style="border:2px solid #b91c1c;background:#fef2f2;padding:12px 16px"><strong>Open issues to fix (${issues.length})</strong><ul>${issues.map((g) => `<li>${escapeHtml(g)}</li>`).join("")}</ul></div>`;
   if (r.decisionPack) { const d=r.decisionPack; h += `<h2>Evidence vs assumptions</h2><h3>Evidence</h3><ul>${(d.evidence||[]).map(x=>`<li>${cellHtml(x.claim)} — ${cellHtml(x.source)}; ${cellHtml(x.status)}</li>`).join("")}</ul><h3>Assumptions to validate</h3><ul>${(d.assumptions||[]).map(x=>`<li>${cellHtml(x.claim)}<br>Validate: ${cellHtml(x.validation)} Owner: ${cellHtml(x.owner)}</li>`).join("")}</ul><h2>Traceability</h2><table border="1" cellspacing="0" cellpadding="6"><tr><th>ID</th><th>Problem</th><th>Feature</th><th>Metric</th><th>Acceptance</th><th>Status</th></tr>${(d.traceability||[]).map(x=>`<tr><td>${cellHtml(x.id)}</td><td>${cellHtml(x.problem)}</td><td>${cellHtml(x.feature)}</td><td>${cellHtml(x.metric)}</td><td>${cellHtml(x.acceptanceId)}</td><td>${cellHtml(x.status)}</td></tr>`).join("")}</table><h2>Acceptance criteria</h2><ul>${(d.acceptanceCriteria||[]).map(x=>`<li><strong>${cellHtml(x.id)}</strong> ${cellHtml(x.criterion)}</li>`).join("")}</ul><h2>How the Reviewer score is calculated</h2><p>${cellHtml(d.scoreRubric?.method)}</p><ul>${(d.scoreRubric?.caps||[]).map(x=>`<li>${cellHtml(x)}</li>`).join("")}</ul><p>${cellHtml(d.scoreRubric?.validation)}</p>`; }
   if (r.phases) for (const p of r.phases) {
     h += `<h2>${p.phase}</h2><table border="1" cellspacing="0" cellpadding="6"><tr><th>Theme</th><th>Topic</th><th>Key Question</th><th>Your Response</th></tr>`;
@@ -144,6 +144,16 @@ function toTableHtml(r) {
   if (r.reviewer) h += hasScore(r) ? `<h2>Reviewer score: ${r.reviewer.score}/100</h2>` : `<h2>Reviewer score: unavailable — review manually</h2>`;
   return h + "</body></html>";
 }
+function toConfluenceWiki(r) {
+  let w = `h1. ${r.title || "PRD"}\n\n`;
+  if (r.reviewer) w += hasScore(r) ? `*Reviewer score: ${r.reviewer.score}/100*\n\n` : `*Reviewer score: unavailable — review manually*\n\n`;
+  if (r.summary) { const x=r.summary; w += `h2. Executive summary\n* *Problem:* ${x.problem||""}\n* *Solution:* ${x.solution||""}\n* *Primary metric + baseline:* ${x.primaryMetric||""}\n* *Timeline:* ${x.timeline||""}\n* *Top risks:* ${(x.topRisks||[]).join("; ")}\n* *Decision needed:* ${x.decisionNeeded||""}\n\n`; }
+  const issues=openIssuesOf(r); if(issues.length) w += `h2. Open issues to fix (${issues.length})\n${issues.map(g=>`* ${g}`).join("\n")}\n\n`;
+  if (r.phases) for (const p of r.phases) { w += `h2. ${p.phase}\n||Theme||Topic||Key Question||Your Response||\n`; for (const row of p.rows) w += `|${String(row.theme).replaceAll("|","/")}|${String(row.topic).replaceAll("|","/")}|${String(row.question).replaceAll("|","/")}|${String(row.response).replaceAll("|","/").replaceAll("\n"," ")}|\n`; w += "\n"; }
+  if (r.sections) for (const x of r.sections) w += `h2. ${x.heading}\n${x.body}\n\n`;
+  return w;
+}
+function shortenForView(x,max=420){const t=String(x||"");return t.length<=max?t:`${t.slice(0,max-1).replace(/\s+\S*$/,"")}…`;}
 function download(name, content, type) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([content], { type }));
@@ -158,6 +168,13 @@ export default function Home() {
   const [audience, setAudience] = useState("");
   const [industry, setIndustry] = useState("");
   const [notes, setNotes] = useState("");
+  const [length, setLength] = useState("standard");
+  const [template, setTemplate] = useState("");
+  const [templateName, setTemplateName] = useState("");
+  const [viewLength, setViewLength] = useState("full");
+  const [fixingGap, setFixingGap] = useState("");
+  const [fixMsg, setFixMsg] = useState("");
+  const [copyMsg, setCopyMsg] = useState("");
   const [result, setResult] = useState(null);
   const [usage, setUsage] = useState(null);
   const [error, setError] = useState("");
@@ -197,13 +214,33 @@ export default function Home() {
       if(d.url){location.href=d.url;}else setCheckoutMsg(d.message||d.error||"Stripe test mode not configured yet.");
     }catch{setCheckoutMsg("Network error opening Stripe TEST checkout.");}
   }
+  async function onTemplateFile(e) {
+    const file = e.target.files?.[0]; if (!file) return;
+    if (file.size > 200000) { setError("Template file is too large. Upload a .txt or .md template under 200 KB, or paste the headings."); return; }
+    const text = await file.text(); setTemplate(text.slice(0, 12000)); setTemplateName(file.name);
+  }
+  async function copyExport(label, text) {
+    try { await navigator.clipboard.writeText(text); setCopyMsg(`${label} copied — paste it into ${label}.`); }
+    catch { download(label === "Notion" ? "prdforge-notion.md" : "prdforge-confluence.txt", text, "text/plain"); setCopyMsg(`${label} copy was blocked, so the file downloaded instead.`); }
+  }
+  async function fixGap(gap) {
+    if (!result || fixingGap) return;
+    setFixingGap(gap); setFixMsg("Patching this one gap — no extra PRD credit used…");
+    try {
+      const r = await fetch("/api/fix-gap", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode, idea, audience, industry, notes, length, template, result, gap }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.result) setFixMsg(d.message || "Could not patch that gap. Your PRD is unchanged.");
+      else { setResult(d.result); setFixMsg(d.message || "Gap patched. No extra PRD credit used."); }
+    } catch { setFixMsg("Network error. Your PRD is unchanged; no PRD credit was used."); }
+    setFixingGap("");
+  }
   async function generate() {
-    setBusy(true); setError(""); setResult(null); setServerStage(null);
+    setBusy(true); setError(""); setResult(null); setServerStage(null); setFixMsg(""); setCopyMsg(""); setViewLength(length === "short" ? "short" : "full");
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ mode, idea, audience, industry, notes, stream: true }),
+        body: JSON.stringify({ mode, idea, audience, industry, notes, length, template, stream: true }),
       });
       const contentType = res.headers.get("content-type") || "";
       if (!res.ok || !contentType.includes("text/event-stream") || !res.body) {
@@ -339,6 +376,19 @@ export default function Home() {
           <label htmlFor="notes">Or paste notes / transcript</label>
           <textarea id="notes" rows={5} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Paste meeting notes, customer notes or a call transcript. Do not paste secrets." />
 
+          <p className="field-label">Length</p>
+          <div className="mode-grid" role="group" aria-label="PRD length">
+            <button type="button" aria-pressed={length === "standard"} className={length === "standard" ? "mode-card selected" : "mode-card"} onClick={() => setLength("standard")}><strong>Standard PRD</strong><span>Full decision-grade document.</span></button>
+            <button type="button" aria-pressed={length === "short"} className={length === "short" ? "mode-card selected" : "mode-card"} onClick={() => setLength("short")}><strong>Short first draft</strong><span>Concise version for a first review — less heavy, faster to read.</span></button>
+          </div>
+          <label htmlFor="template">Company template (optional)</label>
+          <textarea id="template" rows={4} value={template} onChange={(e) => { setTemplate(e.target.value); setTemplateName(""); }} placeholder="Paste your company PRD template headings here, or upload a .txt / .md template below. PRDForge will follow its headings and order where possible." />
+          <div className="template-upload">
+            <label className="download-pill" htmlFor="template-file">Upload template (.txt / .md)</label>
+            <input id="template-file" type="file" accept=".txt,.md,text/plain,text/markdown" onChange={onTemplateFile} />
+            {templateName && <span>Using template: {templateName}</span>}
+            {template && <button type="button" className="download-pill" onClick={() => { setTemplate(""); setTemplateName(""); }}>Clear template</button>}
+          </div>
           <div className="form-actions">
             <button type="button" className="cta cta-large" onClick={generate} disabled={busy} aria-live="polite">
               {busy ? <><span className="ember" aria-hidden="true" /> {stage.label}… {elapsed}s</> : <><Icon name="flame" size={18} /> Generate PRD</>}
@@ -347,7 +397,7 @@ export default function Home() {
           </div>
           {busy && <p className="fineprint" aria-live="polite">Usually 75–150 seconds with the quality loop. The stage above is reported live by the server as each agent runs. Please keep this tab open — your PRD will appear below and scroll into view.</p>}
           {error && <p className="err" role="alert">{error}</p>}
-          <p className="fineprint">Quality loop: if the Reviewer scores a draft below 90, a targeted patch revision rewrites only the flagged rows and the Reviewer re-scores; any gaps that remain are shown as open issues at the top of your PRD. AI output can still hallucinate — verify metrics, market claims and legal points before use. Freemium beta: 3 free PRDs, no card. Stripe TEST checkout €3 per PRD credit (no real charge); live premium planned €3/PRD or €9/month (fair-use limit: 30 PRDs/month on the monthly plan).</p>
+          <p className="fineprint">Quality loop: if the Reviewer scores a draft below 90, a targeted patch revision rewrites only the flagged rows and the Reviewer re-scores; any gaps that remain are shown as open issues below the score and summary, each with a Fix this gap button. AI output can still hallucinate — verify metrics, market claims and legal points before use. Freemium beta: 3 free PRDs, no card. Stripe TEST checkout €3 per PRD credit (no real charge); live premium planned €3/PRD or €9/month (fair-use limit: 15 PRDs/month on the monthly plan).</p>
         </section>
 
         <div className="examples" aria-label="Example ideas">
@@ -368,17 +418,19 @@ export default function Home() {
           {result.demo && <p className="result-note">Demo mode: sample content, no AI cost. Add an Anthropic (Claude) API key to generate real content.</p>}
           {result.meta && !result.demo && <p className="result-note">Hybrid routing: {result.meta.routing.map((r) => `${r.stage} (${r.tier}: ${r.model})`).join(" → ")} · {result.meta.usage.totalTokens.toLocaleString()} tokens · est. ${result.meta.usage.estimatedCostUsd.toFixed(4)}{result.meta.revision?.succeeded ? ` · ${result.meta.revision.method === "patch" ? "Patch-revised" : "Auto-revised"}${result.meta.revision.attempts > 1 ? ` ${result.meta.revision.attempts} times` : " once"}${result.meta.revision.patchesApplied ? ` (${result.meta.revision.patchesApplied} row${result.meta.revision.patchesApplied === 1 ? "" : "s"} patched)` : ""}${typeof result.meta.revision.initialScore === "number" && typeof result.meta.revision.finalScore === "number" ? `: ${result.meta.revision.initialScore} → ${result.meta.revision.finalScore}/100` : ""}${result.meta.revision.rescoreFailed ? " (re-score unavailable, previous score shown)" : ""}` : result.meta.revision?.attempted ? " · Revision attempted but not kept — see open issues below" : ""}</p>}
           {result.meta?.revision?.succeeded && result.demo && <p className="result-note">Demo simulates the quality loop: draft {result.meta.revision.initialScore}/100 → targeted patch revision → {result.meta.revision.finalScore}/100.</p>}
-          {openIssuesOf(result).length > 0 && (
-            <div className="open-issues" role="alert">
-              <h3>⚠ This PRD has {openIssuesOf(result).length} open issue{openIssuesOf(result).length === 1 ? "" : "s"}</h3>
-              <p>{!hasScore(result)
-                ? "The Reviewer could not score this PRD, so it has not been quality-checked. Review it manually before building — or regenerate."
-                : result.meta?.revision?.attempted && !result.meta?.revision?.succeeded
-                ? "The automatic revision could not fix these Reviewer gaps, so the best draft is shown unchanged. Fix them before building — or add evidence and regenerate."
-                : "These Reviewer gaps still remain in the PRD below. Fix them before building — or add evidence and regenerate."}</p>
-              <ol>{openIssuesOf(result).map((g, i) => <li key={i}>{g}</li>)}</ol>
+          <div className="result-score-hero" aria-label="Reviewer score and result options">
+            {result.reviewer && (hasScore(result)
+              ? <p className="reviewer-score"><span>{result.reviewer.score}</span><small>/100<br />Reviewer score</small></p>
+              : <p className="reviewer-score reviewer-unavailable"><span>—</span><small>Score unavailable<br />review manually</small></p>)}
+            <div>
+              <p><strong>{result.length === "short" ? "Short first-draft PRD" : "Standard PRD"}{result.templateUsed ? " · company template used" : ""}</strong></p>
+              <p>Score and summary first. Open issues and fix buttons are below the summary.</p>
+              <div className="view-toggle" role="group" aria-label="Result view length">
+                <button type="button" aria-pressed={viewLength === "full"} className={viewLength === "full" ? "download-pill selected-pill" : "download-pill"} onClick={() => setViewLength("full")}>Full view</button>
+                <button type="button" aria-pressed={viewLength === "short"} className={viewLength === "short" ? "download-pill selected-pill" : "download-pill"} onClick={() => setViewLength("short")}>Short view</button>
+              </div>
             </div>
-          )}
+          </div>
           {result.summary && (
             <div className="exec-summary" aria-label="Executive summary">
               <h3>Executive summary</h3>
@@ -390,6 +442,19 @@ export default function Home() {
                 <div><h4>Top risks</h4><ul>{(result.summary.topRisks || []).map((x, i) => <li key={i}>{x}</li>)}</ul></div>
                 <div><h4>Decision needed</h4><p>{result.summary.decisionNeeded}</p></div>
               </div>
+            </div>
+          )}
+          {openIssuesOf(result).length > 0 && (
+            <div className="open-issues" role="alert">
+              <h3>⚠ This PRD has {openIssuesOf(result).length} open issue{openIssuesOf(result).length === 1 ? "" : "s"}</h3>
+              <p>{!hasScore(result)
+                ? "The Reviewer could not score this PRD, so it has not been quality-checked. Review it manually before building — or regenerate."
+                : result.meta?.revision?.attempted && !result.meta?.revision?.succeeded
+                ? "The automatic revision could not fix these Reviewer gaps, so the best draft is shown unchanged. Fix one gap below, add evidence, or regenerate."
+                : "These Reviewer gaps still remain in the PRD below. Fix one gap below, add evidence, or regenerate."}</p>
+              <ol>{openIssuesOf(result).map((g, i) => <li key={i}><span>{g}</span> <button type="button" className="fix-gap-btn" disabled={Boolean(fixingGap)} onClick={() => fixGap(g)}>{fixingGap === g ? "Fixing…" : "Fix this gap"}</button></li>)}</ol>
+              <p className="fix-note">Fix this gap patches only the flagged rows/sections and re-scores. It does not regenerate the whole PRD and does not use another PRD credit.</p>
+              {fixMsg && <p role="status">{fixMsg}</p>}
             </div>
           )}
           {result.decisionPack && (
@@ -411,17 +476,22 @@ export default function Home() {
             <button type="button" className="download-pill" onClick={() => download("prdforge-prd.md", toMarkdown(result), "text/markdown")}><Icon name="download" size={15} /> Markdown</button>
             <button type="button" className="download-pill" onClick={() => download("prdforge-prd.doc", toTableHtml(result), "application/msword")}><Icon name="download" size={15} /> Word</button>
             <button type="button" className="download-pill" onClick={() => download("prdforge-prd.xls", toTableHtml(result), "application/vnd.ms-excel")}><Icon name="download" size={15} /> Excel</button>
+            <button type="button" className="download-pill" onClick={() => copyExport("Notion", toMarkdown(result))}>Copy for Notion</button>
+            <button type="button" className="download-pill" onClick={() => download("prdforge-notion.md", toMarkdown(result), "text/markdown")}><Icon name="download" size={15} /> Notion Markdown</button>
+            <button type="button" className="download-pill" onClick={() => copyExport("Confluence", toConfluenceWiki(result))}>Copy for Confluence</button>
+            <button type="button" className="download-pill" onClick={() => download("prdforge-confluence.txt", toConfluenceWiki(result), "text/plain")}><Icon name="download" size={15} /> Confluence wiki</button>
+            {copyMsg && <span role="status">{copyMsg}</span>}
           </div>
           {result.phases?.map((p) => (
             <div key={p.phase} className="phase-block">
               <div className="phase">{p.phase.toUpperCase()}</div>
               <div className="table-wrap">
                 <table><thead><tr><th>Theme</th><th>Topic</th><th>Key Question</th><th>Your Response</th></tr></thead>
-                <tbody>{p.rows.map((r, i) => <tr key={i}><td data-label="Theme">{r.theme}</td><td data-label="Topic">{r.topic}</td><td data-label="Key Question">{r.question}</td><td data-label="Your Response" className="response-cell">{r.response}</td></tr>)}</tbody></table>
+                <tbody>{(viewLength === "short" ? p.rows.slice(0, 3) : p.rows).map((r, i) => <tr key={i}><td data-label="Theme">{r.theme}</td><td data-label="Topic">{r.topic}</td><td data-label="Key Question">{r.question}</td><td data-label="Your Response" className="response-cell">{viewLength === "short" ? shortenForView(r.response) : r.response}</td></tr>)}</tbody></table>
               </div>
             </div>
           ))}
-          {result.sections?.map((s) => <div key={s.heading} className="result-section"><h3>{s.heading}</h3><p>{s.body}</p></div>)}
+          {result.sections?.map((s) => <div key={s.heading} className="result-section"><h3>{s.heading}</h3><p>{viewLength === "short" ? shortenForView(s.body, 520) : s.body}</p></div>)}
           {result.reviewer && (
             <div className="reviewer">
               {hasScore(result)
@@ -431,7 +501,7 @@ export default function Home() {
                 <p><strong>Strengths</strong></p>
                 <ul className="reviewer-list">{(result.reviewer.strengths || []).map((x, i) => <li key={i}>{x}</li>)}</ul>
                 <p><strong>Gaps to fix</strong></p>
-                <ul className="reviewer-list">{(result.reviewer.gaps || []).map((x, i) => <li key={i}>{x}</li>)}</ul>
+                <ul className="reviewer-list">{(result.reviewer.gaps || []).map((x, i) => <li key={i}><span>{x}</span> <button type="button" className="fix-gap-btn" disabled={Boolean(fixingGap)} onClick={() => fixGap(x)}>{fixingGap === x ? "Fixing…" : "Fix this gap"}</button></li>)}</ul>{fixMsg && <p role="status">{fixMsg}</p>}
                 {result.decisionPack?.scoreRubric && <details className="score-rubric"><summary>How is this score calculated? Is 90/100 proof it is correct?</summary><p>{result.decisionPack.scoreRubric.method}</p><ul>{result.decisionPack.scoreRubric.categories.map(x=><li key={x.name}><strong>{x.name}:</strong> {x.checks}</li>)}</ul><p><strong>Hard caps</strong></p><ul>{result.decisionPack.scoreRubric.caps.map(x=><li key={x}>{x}</li>)}</ul><p>{result.decisionPack.scoreRubric.interpretation}</p><p>{result.decisionPack.scoreRubric.validation}</p></details>}
               </div>
             </div>
@@ -453,7 +523,7 @@ export default function Home() {
         <article className="feature-card">
           <span className="feature-icon"><Icon name="download" /></span>
           <h2>Downloads that travel</h2>
-          <p>Markdown for docs, Word for stakeholders, Excel for planning. Your PRD leaves the forge ready to share.</p>
+          <p>Markdown/Notion copy, Confluence wiki copy/download, Word for stakeholders, Excel for planning. Paste or upload your company template to follow its headings.</p>
         </article>
       </section>
 
@@ -506,13 +576,13 @@ export default function Home() {
             <span className="arch-icon"><Icon name="download" size={22} /></span>
             <h3>Downloads your team can use</h3>
             <p>Share-ready files for stakeholders, planning and docs — plus user stories to hand to engineering.</p>
-            <ul className="arch-chips"><li>Word</li><li>Excel</li><li>Markdown</li><li>User stories</li></ul>
+            <ul className="arch-chips"><li>Notion</li><li>Confluence</li><li>Word</li><li>Excel</li><li>Markdown</li></ul>
           </li>
         </ol>
 
         <p className="arch-loop">
           <span className="arch-loop-arrow" aria-hidden="true">↩</span>
-          <span><strong>Quality loop:</strong> draft below 90/100 gets a targeted patch revision of the flagged rows, then is re-scored — before you ever see it. Any gaps that remain are listed as open issues at the top of the PRD, never hidden.</span>
+          <span><strong>Quality loop:</strong> draft below 90/100 gets a targeted patch revision of the flagged rows, then is re-scored — before you ever see it. Any gaps that remain are listed below the score and summary, never hidden, each with a Fix this gap button.</span>
         </p>
 
         <ul className="arch-guardrails" aria-label="Guardrails">
@@ -600,14 +670,14 @@ export default function Home() {
         <ol className="workflow-steps">
           <li><strong>Paste your notes</strong><span>Discovery calls, customer notes or a rough idea — evidence stays separate from assumptions.</span></li>
           <li><strong>Agents draft the AI PRD</strong><span>Discover, Design, Develop and Deploy run in sequence, covering the six essentials.</span></li>
-          <li><strong>Reviewer flags, Writer revises</strong><span>Below 90/100 the flagged rows are patch-revised and re-scored before you see it; remaining gaps show as open issues.</span></li>
+          <li><strong>Reviewer flags, Writer revises</strong><span>Below 90/100 the flagged rows are patch-revised and re-scored before you see it; remaining gaps show as open issues below the summary, each with a Fix this gap button.</span></li>
           <li><strong>Download and share</strong><span>Word for stakeholders, Excel for planning, Markdown for your docs.</span></li>
           <li><strong>Iterate with feedback</strong><span>Bring comments back, regenerate, and watch the reviewer score move.</span></li>
         </ol>
         <div className="final-cta">
           <div>
             <h3>Forge your first AI PRD</h3>
-            <p>Freemium SaaS beta — 3 free PRDs, no card required. Premium coming soon: €3 per PRD or €9/month (fair-use limit: 30 PRDs/month). Stripe checkout is in test mode during beta — no real charge, no paying users yet. AI output can hallucinate; verify before you build.</p>
+            <p>Freemium SaaS beta — 3 free PRDs, no card required. Premium coming soon: €3 per PRD or €9/month (fair-use limit: 15 PRDs/month). Stripe checkout is in test mode during beta — no real charge, no paying users yet. AI output can hallucinate; verify before you build.</p>
           </div>
           <button type="button" className="cta cta-large" onClick={() => document.getElementById("forge-form")?.scrollIntoView({ behavior: "smooth", block: "center" })}>
             <Icon name="flame" size={18} /> Generate my PRD
@@ -618,14 +688,14 @@ export default function Home() {
       <section className="workflow" aria-labelledby="pricing-title">
         <p className="kicker dark">Pricing — Stripe TEST mode</p>
         <h2 id="pricing-title">€3 per PRD credit (test checkout)</h2>
-        <p><strong>TEST MODE only:</strong> Stripe test card 4242 4242 4242 4242, no real charge. Test payments are <strong>not paid customers or revenue</strong>. Live charging needs German legal/tax checks, login and persistent credits first. Planned live pricing: €3/PRD or €9/month (fair-use 30/month).</p>
+        <p><strong>TEST MODE only:</strong> Stripe test card 4242 4242 4242 4242, no real charge. Test payments are <strong>not paid customers or revenue</strong>. Live charging needs German legal/tax checks, login and persistent credits first. Planned live pricing: €3/PRD or €9/month (fair-use 15/month).</p>
         <button type="button" className="cta cta-large" onClick={buyTestCredit}>Buy 1 PRD credit — €3 TEST</button>
         {checkoutMsg && <p role="status">{checkoutMsg}</p>}
       </section>
 
       <footer className="footer">
         <p><Icon name="flame" size={14} /> PRDForge AI — Discover → Design → Develop → Deploy → Reviewer score.</p>
-        <p>PRDForge AI is a 0-to-1 B2B SaaS product in public beta · Freemium: 3 free PRDs · Premium coming soon (€3 per PRD or €9/month, fair-use limit 30 PRDs/month) · Stripe test checkout only, no paying users yet. AI output can hallucinate; verify before you build.</p>
+        <p>PRDForge AI is a 0-to-1 B2B SaaS product in public beta · Freemium: 3 free PRDs · Premium coming soon (€3 per PRD or €9/month, fair-use limit 15 PRDs/month) · Stripe test checkout only, no paying users yet. AI output can hallucinate; verify before you build.</p>
         <p className="privacy-note"><strong>Privacy, in plain English:</strong> this is a beta by Mehreen Himani. Your idea and notes are sent to the Anthropic (Claude) API only to generate your PRD, under Anthropic's API terms. This app does not save your idea, notes or generated PRD in a database, files or browser storage after the response — download your PRD to keep it. Server logs record only stage, tokens, latency and estimated cost, never your content. We do not sell your data. Please do not paste secrets, passwords or personal data. One cookie (kept up to 1 year) counts your 3 free PRDs; deleting it resets the count. Questions: <a href="https://github.com/mehreenhimani" target="_blank" rel="noreferrer">github.com/mehreenhimani</a>. Before any charging in Germany, a full Impressum, privacy notice and consumer terms will be checked and published — this beta note is not a substitute.</p>
       </footer>
     </main>

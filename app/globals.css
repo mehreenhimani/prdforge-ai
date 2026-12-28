@@ -415,3 +415,17 @@ td { overflow-wrap: anywhere; }
 .score-rubric{margin-top:14px;background:rgba(255,255,255,.65);border:1px solid rgba(234,88,12,.35);border-radius:12px;padding:12px 14px;line-height:1.6}
 .score-rubric summary{cursor:pointer;font-weight:800}.score-rubric ul{padding-left:20px}
 @media(max-width:700px){.decision-grid{grid-template-columns:1fr}.decision-pack{padding:14px 16px}.decision-pack .table-wrap{overflow-x:auto}}
+
+/* Malay review fixes 28 Dec 2026 */
+.field-label{font-weight:700;margin:18px 0 8px}
+.template-upload{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0 4px}
+.template-upload input[type=file]{max-width:100%;color:var(--cream)}
+.result-score-hero{display:flex;gap:20px;align-items:center;margin:18px 0 6px;border:1px solid rgba(234,88,12,.45);background:#fffdf7;border-radius:16px;padding:18px 22px}
+.result-score-hero p{margin:4px 0;line-height:1.55}
+.view-toggle{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.selected-pill{outline:2px solid var(--amber);outline-offset:2px}
+.fix-gap-btn{margin-left:8px;border:1px solid #b91c1c;background:#fff;color:#991b1b;border-radius:999px;padding:4px 10px;font-weight:700;cursor:pointer;white-space:nowrap}
+.fix-gap-btn:hover:not(:disabled){background:#fee2e2}.fix-gap-btn:disabled{opacity:.55;cursor:wait}
+.fix-note{font-weight:600}
+.download-row{flex-wrap:wrap;align-items:center}
+@media(max-width:700px){.result-score-hero{align-items:flex-start;padding:14px 16px}.fix-gap-btn{display:inline-block;margin:6px 0 2px}}
