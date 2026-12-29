@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { buildGuidancePack } from "../lib/guidance.js";
 
 const ESSENTIALS = [
   { name: "User problems", phase: "Discover", text: "Whose pain, how often, and what it costs today." },
@@ -100,6 +101,49 @@ function decisionMarkdown(r) {
   if(q) md += `## How the Reviewer score is calculated\n\n${q.method}\n\n${q.categories.map(x=>`- **${x.name}:** ${x.checks}`).join("\n")}\n\nHard caps:\n${q.caps.map(x=>`- ${x}`).join("\n")}\n\n${q.interpretation}\n\n${q.validation}\n\n`;
   return md;
 }
+
+function guidanceOf(r) { return r.guidancePack || buildGuidancePack(); }
+function guidanceMarkdown(r) {
+  const g = guidanceOf(r);
+  let md = `## ${g.integrations.title}\n\n${g.integrations.disclaimer}\n\n`;
+  md += g.integrations.tools.map((t) => `- **${t.name}:** ${t.action} Check: ${t.check}`).join("\n") + "\n\n";
+  md += `## Non-functional requirements (NFR) checklist\n\nConfirm a numeric target, owner and test/evidence for each row — placeholders are not measured results.\n\n| Area | Confirm | Owner |\n|---|---|---|\n`;
+  md += g.nfrChecklist.map((x) => `| ${x.area} | ${x.confirm.replaceAll("|", "/")} | ${x.owner} |`).join("\n") + "\n\n";
+  md += `## ${g.evalMetrics.title}\n\n${g.evalMetrics.intro}\n\n` + g.evalMetrics.items.map((x) => `- ${x}`).join("\n") + "\n\n";
+  md += `## ${g.compliance.title}\n\n${g.compliance.disclaimer}\n\n### GDPR checklist\n` + g.compliance.gdpr.map((x) => `- ${x}`).join("\n");
+  md += `\n\n### EU AI Act checklist\n` + g.compliance.euAiAct.map((x) => `- ${x}`).join("\n") + "\n\n";
+  return md;
+}
+function guidanceHtml(r) {
+  const g = guidanceOf(r);
+  let h = `<h2>${escapeHtml(g.integrations.title)}</h2><p>${escapeHtml(g.integrations.disclaimer)}</p><ul>${g.integrations.tools.map((t) => `<li><strong>${escapeHtml(t.name)}:</strong> ${escapeHtml(t.action)} Check: ${escapeHtml(t.check)}</li>`).join("")}</ul>`;
+  h += `<h2>Non-functional requirements (NFR) checklist</h2><p>Confirm a numeric target, owner and test/evidence for each row — placeholders are not measured results.</p><table border="1" cellspacing="0" cellpadding="6"><tr><th>Area</th><th>Confirm</th><th>Owner</th></tr>${g.nfrChecklist.map((x) => `<tr><td>${escapeHtml(x.area)}</td><td>${escapeHtml(x.confirm)}</td><td>${escapeHtml(x.owner)}</td></tr>`).join("")}</table>`;
+  h += `<h2>${escapeHtml(g.evalMetrics.title)}</h2><p>${escapeHtml(g.evalMetrics.intro)}</p><ul>${g.evalMetrics.items.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`;
+  h += `<h2>${escapeHtml(g.compliance.title)}</h2><p>${escapeHtml(g.compliance.disclaimer)}</p><h3>GDPR checklist</h3><ul>${g.compliance.gdpr.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul><h3>EU AI Act checklist</h3><ul>${g.compliance.euAiAct.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`;
+  return h;
+}
+function guidanceWiki(r) {
+  const g = guidanceOf(r);
+  let w = `h2. ${g.integrations.title}\n${g.integrations.disclaimer}\n` + g.integrations.tools.map((t) => `* *${t.name}:* ${t.action} Check: ${t.check}`).join("\n") + "\n\n";
+  w += `h2. Non-functional requirements (NFR) checklist\nConfirm a numeric target, owner and test/evidence for each row — placeholders are not measured results.\n||Area||Confirm||Owner||\n` + g.nfrChecklist.map((x) => `|${x.area}|${x.confirm.replaceAll("|", "/")}|${x.owner}|`).join("\n") + "\n\n";
+  w += `h2. ${g.evalMetrics.title}\n${g.evalMetrics.intro}\n` + g.evalMetrics.items.map((x) => `* ${x}`).join("\n") + "\n\n";
+  w += `h2. ${g.compliance.title}\n${g.compliance.disclaimer}\nh3. GDPR checklist\n` + g.compliance.gdpr.map((x) => `* ${x}`).join("\n") + `\nh3. EU AI Act checklist\n` + g.compliance.euAiAct.map((x) => `* ${x}`).join("\n") + "\n\n";
+  return w;
+}
+function jiraStories(r) {
+  const ac = r.decisionPack?.acceptanceCriteria || [];
+  if (ac.length) return ac.map((x) => ({ summary: `${x.id}: ${x.feature}`, description: `${x.criterion}\n\nSource: ${x.source}. Confirm numeric threshold, owner and estimate before sprint planning.`, type: "Story", labels: "prdforge" }));
+  const rows = (r.phases || []).flatMap((p) => p.rows.map((row) => ({ summary: `${p.phase}: ${row.topic}`, description: row.response, type: "Story", labels: "prdforge" })));
+  if (rows.length) return rows;
+  return (r.sections || []).map((x) => ({ summary: x.heading, description: x.body, type: "Story", labels: "prdforge" }));
+}
+function toJiraText(r) {
+  return jiraStories(r).map((x) => `Summary: ${x.summary}\nIssue Type: ${x.type}\nLabels: ${x.labels}\nDescription:\n${x.description}`).join("\n\n---\n\n") + "\n";
+}
+function csvCell(x) { return `"${String(x ?? "").replaceAll('"', '""')}"`; }
+function toJiraCsv(r) {
+  return ["Summary,Description,Issue Type,Labels", ...jiraStories(r).map((x) => [x.summary, x.description, x.type, x.labels].map(csvCell).join(","))].join("\n") + "\n";
+}
 function toMarkdown(r) {
   let md = `# ${r.title || "PRD"}\n\n`;
   if (r.reviewer) md += hasScore(r) ? `**Reviewer score: ${r.reviewer.score}/100**\n\n` : `**Reviewer score: unavailable — review manually**\n\n`;
@@ -109,6 +153,7 @@ function toMarkdown(r) {
     md += `## Open issues to fix (${issues.length})\n\n${issues.map((g) => `- ${g}`).join("\n")}\n\n`;
   }
   md += decisionMarkdown(r);
+  md += guidanceMarkdown(r);
   if (r.phases) {
     md += `## Six essentials\n${ESSENTIALS.map((e) => `- [x] ${e.name}`).join("\n")}\n\n`;
     for (const p of r.phases) {
@@ -135,6 +180,7 @@ function toTableHtml(r) {
   const issues = openIssuesOf(r);
   if (issues.length) h += `<div style="border:2px solid #b91c1c;background:#fef2f2;padding:12px 16px"><strong>Open issues to fix (${issues.length})</strong><ul>${issues.map((g) => `<li>${escapeHtml(g)}</li>`).join("")}</ul></div>`;
   if (r.decisionPack) { const d=r.decisionPack; h += `<h2>Evidence vs assumptions</h2><h3>Evidence</h3><ul>${(d.evidence||[]).map(x=>`<li>${cellHtml(x.claim)} — ${cellHtml(x.source)}; ${cellHtml(x.status)}</li>`).join("")}</ul><h3>Assumptions to validate</h3><ul>${(d.assumptions||[]).map(x=>`<li>${cellHtml(x.claim)}<br>Validate: ${cellHtml(x.validation)} Owner: ${cellHtml(x.owner)}</li>`).join("")}</ul><h2>Traceability</h2><table border="1" cellspacing="0" cellpadding="6"><tr><th>ID</th><th>Problem</th><th>Feature</th><th>Metric</th><th>Acceptance</th><th>Status</th></tr>${(d.traceability||[]).map(x=>`<tr><td>${cellHtml(x.id)}</td><td>${cellHtml(x.problem)}</td><td>${cellHtml(x.feature)}</td><td>${cellHtml(x.metric)}</td><td>${cellHtml(x.acceptanceId)}</td><td>${cellHtml(x.status)}</td></tr>`).join("")}</table><h2>Acceptance criteria</h2><ul>${(d.acceptanceCriteria||[]).map(x=>`<li><strong>${cellHtml(x.id)}</strong> ${cellHtml(x.criterion)}</li>`).join("")}</ul><h2>How the Reviewer score is calculated</h2><p>${cellHtml(d.scoreRubric?.method)}</p><ul>${(d.scoreRubric?.caps||[]).map(x=>`<li>${cellHtml(x)}</li>`).join("")}</ul><p>${cellHtml(d.scoreRubric?.validation)}</p>`; }
+  h += guidanceHtml(r);
   if (r.phases) for (const p of r.phases) {
     h += `<h2>${p.phase}</h2><table border="1" cellspacing="0" cellpadding="6"><tr><th>Theme</th><th>Topic</th><th>Key Question</th><th>Your Response</th></tr>`;
     for (const row of p.rows) h += `<tr><td>${cellHtml(row.theme)}</td><td>${cellHtml(row.topic)}</td><td>${cellHtml(row.question)}</td><td>${cellHtml(row.response)}</td></tr>`;
@@ -149,6 +195,7 @@ function toConfluenceWiki(r) {
   if (r.reviewer) w += hasScore(r) ? `*Reviewer score: ${r.reviewer.score}/100*\n\n` : `*Reviewer score: unavailable — review manually*\n\n`;
   if (r.summary) { const x=r.summary; w += `h2. Executive summary\n* *Problem:* ${x.problem||""}\n* *Solution:* ${x.solution||""}\n* *Primary metric + baseline:* ${x.primaryMetric||""}\n* *Timeline:* ${x.timeline||""}\n* *Top risks:* ${(x.topRisks||[]).join("; ")}\n* *Decision needed:* ${x.decisionNeeded||""}\n\n`; }
   const issues=openIssuesOf(r); if(issues.length) w += `h2. Open issues to fix (${issues.length})\n${issues.map(g=>`* ${g}`).join("\n")}\n\n`;
+  w += guidanceWiki(r);
   if (r.phases) for (const p of r.phases) { w += `h2. ${p.phase}\n||Theme||Topic||Key Question||Your Response||\n`; for (const row of p.rows) w += `|${String(row.theme).replaceAll("|","/")}|${String(row.topic).replaceAll("|","/")}|${String(row.question).replaceAll("|","/")}|${String(row.response).replaceAll("|","/").replaceAll("\n"," ")}|\n`; w += "\n"; }
   if (r.sections) for (const x of r.sections) w += `h2. ${x.heading}\n${x.body}\n\n`;
   return w;
@@ -220,8 +267,8 @@ export default function Home() {
     const text = await file.text(); setTemplate(text.slice(0, 12000)); setTemplateName(file.name);
   }
   async function copyExport(label, text) {
-    try { await navigator.clipboard.writeText(text); setCopyMsg(`${label} copied — paste it into ${label}.`); }
-    catch { download(label === "Notion" ? "prdforge-notion.md" : "prdforge-confluence.txt", text, "text/plain"); setCopyMsg(`${label} copy was blocked, so the file downloaded instead.`); }
+    try { await navigator.clipboard.writeText(text); setCopyMsg(`${label} copied — paste it into ${label}. Copy/download only; no direct ${label} API integration.`); }
+    catch { download({ Notion: "prdforge-notion.md", Confluence: "prdforge-confluence.txt", Jira: "prdforge-jira-stories.txt" }[label] || "prdforge-export.txt", text, "text/plain"); setCopyMsg(`${label} copy was blocked, so the file downloaded instead.`); }
   }
   async function fixGap(gap) {
     if (!result || fixingGap) return;
@@ -472,6 +519,27 @@ export default function Home() {
               <ol className="acceptance-list">{result.decisionPack.acceptanceCriteria.map(x=><li key={x.id}><strong>{x.id} · {x.feature}</strong><span>{x.criterion}</span><small>{x.measurable?"Measurable":"Add numeric threshold"} · {x.source}</small></li>)}</ol>
             </div>
           )}
+          {(() => { const g = guidanceOf(result); return (
+            <div className="decision-pack guidance-pack" aria-label="Integrations, NFR, evaluation and compliance guidance">
+              <h3>Guidance pack — integrations, NFRs, eval metrics, GDPR &amp; EU AI Act</h3>
+              <p className="decision-intro">Included in every download. Checklists to confirm with owners — not legal advice and not a compliance claim.</p>
+              <h4 className="decision-subhead">{g.integrations.title}</h4>
+              <p className="decision-note"><strong>{g.integrations.disclaimer}</strong></p>
+              <ul className="guidance-list">{g.integrations.tools.map((t) => <li key={t.name}><strong>{t.name}:</strong> {t.action}<span>Check: {t.check}</span></li>)}</ul>
+              <h4 className="decision-subhead">Non-functional requirements (NFR) checklist</h4>
+              <p className="decision-note">Confirm a numeric target, owner and test/evidence for each row — placeholders are not measured results.</p>
+              <div className="table-wrap"><table><thead><tr><th>Area</th><th>Confirm</th><th>Owner</th></tr></thead><tbody>{g.nfrChecklist.map((x) => <tr key={x.area}><td>{x.area}</td><td>{x.confirm}</td><td>{x.owner}</td></tr>)}</tbody></table></div>
+              <h4 className="decision-subhead">{g.evalMetrics.title}</h4>
+              <p className="decision-note">{g.evalMetrics.intro}</p>
+              <ul className="guidance-list">{g.evalMetrics.items.map((x, i) => <li key={i}>{x}</li>)}</ul>
+              <h4 className="decision-subhead">{g.compliance.title}</h4>
+              <p className="decision-note"><strong>{g.compliance.disclaimer}</strong></p>
+              <div className="decision-grid">
+                <div className="decision-card"><h4>GDPR checklist</h4><ul>{g.compliance.gdpr.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
+                <div className="decision-card"><h4>EU AI Act checklist</h4><ul>{g.compliance.euAiAct.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
+              </div>
+            </div>
+          ); })()}
           <div className="download-row">
             <button type="button" className="download-pill" onClick={() => download("prdforge-prd.md", toMarkdown(result), "text/markdown")}><Icon name="download" size={15} /> Markdown</button>
             <button type="button" className="download-pill" onClick={() => download("prdforge-prd.doc", toTableHtml(result), "application/msword")}><Icon name="download" size={15} /> Word</button>
@@ -480,6 +548,8 @@ export default function Home() {
             <button type="button" className="download-pill" onClick={() => download("prdforge-notion.md", toMarkdown(result), "text/markdown")}><Icon name="download" size={15} /> Notion Markdown</button>
             <button type="button" className="download-pill" onClick={() => copyExport("Confluence", toConfluenceWiki(result))}>Copy for Confluence</button>
             <button type="button" className="download-pill" onClick={() => download("prdforge-confluence.txt", toConfluenceWiki(result), "text/plain")}><Icon name="download" size={15} /> Confluence wiki</button>
+            <button type="button" className="download-pill" onClick={() => copyExport("Jira", toJiraText(result))}>Copy Jira stories</button>
+            <button type="button" className="download-pill" onClick={() => download("prdforge-jira.csv", toJiraCsv(result), "text/csv")}><Icon name="download" size={15} /> Jira CSV</button>
             {copyMsg && <span role="status">{copyMsg}</span>}
           </div>
           {result.phases?.map((p) => (
@@ -523,10 +593,22 @@ export default function Home() {
         <article className="feature-card">
           <span className="feature-icon"><Icon name="download" /></span>
           <h2>Downloads that travel</h2>
-          <p>Markdown/Notion copy, Confluence wiki copy/download, Word for stakeholders, Excel for planning. Paste or upload your company template to follow its headings.</p>
+          <p>Copy/download into Notion (Markdown), Confluence (wiki markup) and Jira (stories/CSV) — no direct API integrations. Plus Word, Excel, and your company template headings.</p>
         </article>
       </section>
 
+
+      <section className="workflow" aria-labelledby="guidance-title">
+        <p className="kicker dark">Built into every PRD</p>
+        <h2 id="guidance-title">Integrations, NFRs, eval metrics &amp; EU compliance guidance</h2>
+        <p className="showcase-intro">Every generated PRD carries a guidance pack in the result and in all downloads — checklists with owners to confirm, never invented results or a compliance claim.</p>
+        <div className="sample-grid">
+          <article className="sample-card"><p className="sample-phase">Handover</p><h3>Notion · Confluence · Jira</h3><ul><li>Copy for Notion or download Markdown; copy Confluence wiki markup or download it.</li><li>Copy Jira stories or download a Jira CSV for the CSV importer.</li><li><strong>Copy/download only — no direct API integration</strong>, no OAuth, nothing sent to those tools.</li></ul></article>
+          <article className="sample-card"><p className="sample-phase">Build quality</p><h3>Non-functional requirements (NFRs)</h3><ul><li>Performance (p95), availability SLO, load, recovery RTO/RPO, security, accessibility (WCAG), observability, cost ceiling, support SLA.</li><li>Each row needs a numeric target, owner and test — placeholders are labelled to confirm.</li></ul></article>
+          <article className="sample-card"><p className="sample-phase">AI quality</p><h3>Evaluation metrics guidance</h3><ul><li>Precision/recall/F1 for classification, recall@k vs the random baseline for ranking, faithfulness/hallucination for generation, safety failure rates.</li><li>Golden set, human-vs-judge agreement, slice analysis, numeric release gate and live drift monitoring.</li></ul></article>
+          <article className="sample-card"><p className="sample-phase">EU readiness</p><h3>GDPR &amp; EU AI Act checklist</h3><ul><li>GDPR: roles, lawful basis, minimisation, retention, DPA/subprocessors, DPIA trigger.</li><li>EU AI Act: provider vs deployer, prohibited/high-risk screen, AI transparency, human oversight.</li><li>Checklist for your DPO/legal owner — not legal advice.</li></ul></article>
+        </div>
+      </section>
 
       <section className="architecture" aria-labelledby="architecture-title">
         <div className="arch-head">
@@ -576,7 +658,7 @@ export default function Home() {
             <span className="arch-icon"><Icon name="download" size={22} /></span>
             <h3>Downloads your team can use</h3>
             <p>Share-ready files for stakeholders, planning and docs — plus user stories to hand to engineering.</p>
-            <ul className="arch-chips"><li>Notion</li><li>Confluence</li><li>Word</li><li>Excel</li><li>Markdown</li></ul>
+            <ul className="arch-chips"><li>Notion copy/.md</li><li>Confluence copy/wiki</li><li>Jira copy/CSV</li><li>Word</li><li>Excel</li></ul>
           </li>
         </ol>
 
